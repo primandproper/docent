@@ -77,4 +77,54 @@ func TestWatch(T *testing.T) {
 		case <-time.After(4 * watchDebounce):
 		}
 	})
+
+	T.Run("watches a folder of tours as it stands", func(t *testing.T) {
+		t.Parallel()
+
+		root := realTempDir(t)
+		tourPath := write(t, filepath.Join(root, "team", "a.tour"), minimalTour)
+		body := write(t, filepath.Join(root, "team", "a", "01.md"), "one")
+
+		changes := make(chan struct{}, 16)
+		must.NoError(t, Watch(t.Context(), nil, func() { changes <- struct{}{} }, root))
+
+		must.NoError(t, os.WriteFile(tourPath, []byte(minimalTour+" "), 0o600))
+		awaitChange(t, changes)
+
+		for len(changes) > 0 {
+			<-changes
+		}
+
+		time.Sleep(2 * watchDebounce)
+		must.NoError(t, os.WriteFile(body, []byte("two"), 0o600))
+		awaitChange(t, changes)
+
+		for len(changes) > 0 {
+			<-changes
+		}
+
+		time.Sleep(2 * watchDebounce)
+		write(t, filepath.Join(root, "new.tour"), minimalTour)
+		awaitChange(t, changes)
+	})
+
+	T.Run("ignores hidden folders in a folder of tours", func(t *testing.T) {
+		t.Parallel()
+
+		root := realTempDir(t)
+		write(t, filepath.Join(root, "a.tour"), minimalTour)
+		write(t, filepath.Join(root, ".git", "HEAD"), "ref: refs/heads/main")
+
+		changes := make(chan struct{}, 16)
+		must.NoError(t, Watch(t.Context(), nil, func() { changes <- struct{}{} }, root))
+
+		write(t, filepath.Join(root, ".git", "index"), "changed")
+		write(t, filepath.Join(root, ".DS_Store"), "changed")
+
+		select {
+		case <-changes:
+			t.Fatal("a change inside a hidden folder was reported")
+		case <-time.After(4 * watchDebounce):
+		}
+	})
 }

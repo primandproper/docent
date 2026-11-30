@@ -137,8 +137,10 @@
             <p class="folder-note red">{folder.problem}</p>
           {:else if group.tours.length === 0}
             <p class="folder-note">
-              No tours here yet. Docent looks for <code>.tour</code> files in <code>.tours/</code>,
-              <code>.vscode/tours/</code> and <code>.github/tours/</code> under this folder. Press <kbd>⌘R</kbd> to look again.
+              No tours here yet. Docent looks for <code>.tour</code> files in this folder and the folders under it, or
+              in its <code>.tours/</code>, <code>.vscode/tours/</code> or <code>.github/tours/</code> if it has one.
+              Press
+              <kbd>⌘R</kbd> to look again.
             </p>
           {:else}
             <ul class="tours">

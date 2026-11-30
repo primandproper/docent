@@ -152,7 +152,7 @@ func (a *application) doctor(ctx context.Context, path string) error {
 	}
 
 	if len(paths) == 0 && err == nil {
-		b.WriteString("  none found (looked in .tours, .vscode/tours, .github/tours and the tour paths)\n")
+		b.WriteString("  none found (looked for *.tour files in this folder, the folders under it, its .tours, .vscode/tours and .github/tours, and the tour paths)\n")
 	}
 
 	for _, tourPath := range paths {

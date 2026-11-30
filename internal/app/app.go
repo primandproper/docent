@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"path/filepath"
 	"sync"
 
 	"github.com/primandproper/docent/internal/core"
@@ -276,5 +275,5 @@ func title(folders []*core.Core) string {
 		return "Docent"
 	}
 
-	return filepath.Base(folders[0].Config.Root)
+	return tour.FolderName(folders[0].Config.Root)
 }

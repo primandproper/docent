@@ -61,7 +61,70 @@ func TestDiscover(T *testing.T) {
 		test.Len(t, 0, found)
 	})
 
-	T.Run("extra paths may be a workspace or a bare folder of tours", func(t *testing.T) {
+	T.Run("a workspace's own tours are found, and nothing deeper", func(t *testing.T) {
+		t.Parallel()
+
+		root := realTempDir(t)
+		inside := write(t, filepath.Join(root, ".tours", "a.tour"), minimalTour)
+		loose := write(t, filepath.Join(root, "loose.tour"), minimalTour)
+		write(t, filepath.Join(root, "testdata", "fixture.tour"), minimalTour)
+
+		found, err := Discover(root)
+		must.NoError(t, err)
+		test.Eq(t, []string{inside, loose}, found)
+	})
+
+	T.Run("a folder with no CodeTour location is a folder of tours", func(t *testing.T) {
+		t.Parallel()
+
+		root := realTempDir(t)
+		top := write(t, filepath.Join(root, "a.tour"), minimalTour)
+		nested := write(t, filepath.Join(root, "payments", "refunds", "b.tour"), minimalTour)
+		write(t, filepath.Join(root, "a", "01.md"), "a body")
+		write(t, filepath.Join(root, ".cache", "hidden.tour"), minimalTour)
+		write(t, filepath.Join(root, "node_modules", "dep", "dep.tour"), minimalTour)
+		write(t, filepath.Join(root, "checkout", ".git", "HEAD"), "ref: refs/heads/main")
+		write(t, filepath.Join(root, "checkout", "theirs.tour"), minimalTour)
+
+		found, err := Discover(root)
+		must.NoError(t, err)
+		test.Eq(t, []string{top, nested}, found)
+	})
+
+	T.Run("a CodeTour location can be opened itself", func(t *testing.T) {
+		t.Parallel()
+
+		root := realTempDir(t)
+		a := write(t, filepath.Join(root, ".tours", "a.tour"), minimalTour)
+		nested := write(t, filepath.Join(root, ".tours", "sub", "n.tour"), minimalTour)
+		write(t, filepath.Join(root, ".github", "tours", "elsewhere.tour"), minimalTour)
+
+		found, err := Discover(filepath.Join(root, ".tours"))
+		must.NoError(t, err)
+		test.Eq(t, []string{a, nested}, found)
+
+		found, err = Discover(filepath.Join(root, ".tours", "sub"))
+		must.NoError(t, err)
+		test.Eq(t, []string{nested}, found)
+	})
+
+	T.Run("an unreadable folder below the one opened is skipped", func(t *testing.T) {
+		t.Parallel()
+
+		root := realTempDir(t)
+		a := write(t, filepath.Join(root, "a.tour"), minimalTour)
+		locked := filepath.Join(root, "locked")
+		write(t, filepath.Join(locked, "b.tour"), minimalTour)
+		must.NoError(t, os.Chmod(locked, 0o000))
+		// Restored so the test folder can be removed.
+		t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+
+		found, err := Discover(root)
+		must.NoError(t, err)
+		test.Eq(t, []string{a}, found)
+	})
+
+	T.Run("extra paths are searched the same way", func(t *testing.T) {
 		t.Parallel()
 
 		root := realTempDir(t)
@@ -71,12 +134,13 @@ func TestDiscover(T *testing.T) {
 		inRoot := write(t, filepath.Join(root, ".tours", "a.tour"), minimalTour)
 		inWorkspace := write(t, filepath.Join(workspace, ".tours", "w.tour"), minimalTour)
 		inFolder := write(t, filepath.Join(folder, "f.tour"), minimalTour)
-		write(t, filepath.Join(folder, "deep", "ignored.tour"), minimalTour)
+		deep := write(t, filepath.Join(folder, "deep", "d.tour"), minimalTour)
+		write(t, filepath.Join(workspace, "src", "stray.tour"), minimalTour)
 
 		found, err := Discover(root, workspace, folder, workspace)
 		must.NoError(t, err)
-		test.SliceContainsAll(t, found, []string{inRoot, inWorkspace, inFolder})
-		test.Len(t, 3, found)
+		test.SliceContainsAll(t, found, []string{inRoot, inWorkspace, inFolder, deep})
+		test.Len(t, 4, found)
 	})
 }
 
@@ -92,6 +156,17 @@ func TestRootFor(T *testing.T) {
 		test.Eq(t, "/w/repo", RootFor("/w/repo/.github/tours/a.tour"))
 		test.Eq(t, "/w/repo", RootFor("/w/repo/.tour"))
 		test.Eq(t, "/w/loose", RootFor("/w/loose/a.tour"))
+	})
+
+	T.Run("a tours folder belongs to the workspace it is in", func(t *testing.T) {
+		t.Parallel()
+
+		test.Eq(t, "/w/repo", WorkspaceRoot("/w/repo/.tours"))
+		test.Eq(t, "/w/repo", WorkspaceRoot("/w/repo/.github/tours/team"))
+		test.Eq(t, "/w/team-tours", WorkspaceRoot("/w/team-tours"))
+
+		test.Eq(t, "repo/.tours", FolderName("/w/repo/.tours"))
+		test.Eq(t, "team-tours", FolderName("/w/team-tours"))
 	})
 }
 

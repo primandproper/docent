@@ -140,7 +140,7 @@ func (a *application) tourPaths(ctx context.Context, arg string) (*core.Core, []
 	}
 
 	if len(found) == 0 {
-		return nil, nil, fmt.Errorf("no tours found under %q (looked in .tours, .vscode/tours and .github/tours)", arg)
+		return nil, nil, fmt.Errorf("no tours found in %q (looked for *.tour files in it, the folders under it, and its .tours, .vscode/tours and .github/tours)", arg)
 	}
 
 	return services, found, nil

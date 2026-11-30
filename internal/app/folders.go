@@ -11,6 +11,7 @@ import (
 	"github.com/primandproper/docent/internal/core"
 	"github.com/primandproper/docent/internal/editor"
 	"github.com/primandproper/docent/internal/library"
+	"github.com/primandproper/docent/internal/tour"
 
 	"github.com/primandproper/primitives-go/v2/observability"
 )
@@ -192,7 +193,7 @@ func (s *Service) Folders() []Folder {
 	out := make([]Folder, 0, len(folders))
 
 	for _, f := range folders {
-		view := Folder{Root: f.root, Name: filepath.Base(f.root), Saved: f.saved, Problem: f.problem}
+		view := Folder{Root: f.root, Name: tour.FolderName(f.root), Saved: f.saved, Problem: f.problem}
 
 		if info, err := os.Stat(f.root); err != nil || !info.IsDir() {
 			view.Problem = "This folder isn't there any more."

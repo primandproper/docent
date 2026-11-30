@@ -196,7 +196,7 @@ func TestScaffold(T *testing.T) {
 		must.NoError(t, err)
 
 		a := &application{streams: Streams{Stdout: io.Discard, Stderr: io.Discard}}
-		must.NoError(t, a.scaffold(dir, "cache-invalidation"))
+		must.NoError(t, a.scaffold(toursDir(dir), "cache-invalidation"))
 
 		code, stdout, _ := run(t, "validate", "--strict", dir)
 		test.Eq(t, ExitClean, code, test.Sprint(stdout))
@@ -205,8 +205,31 @@ func TestScaffold(T *testing.T) {
 		must.NoError(t, err)
 		test.StrContains(t, string(written), `"title": "Cache invalidation"`)
 
-		test.ErrorContains(t, a.scaffold(dir, "cache-invalidation"), "already exists")
+		test.ErrorContains(t, a.scaffold(toursDir(dir), "cache-invalidation"), "already exists")
 		test.ErrorContains(t, a.scaffold(dir, "Not A Slug"), "not a slug")
+	})
+
+	T.Run("a folder of tours gets its new tour beside the others", func(t *testing.T) {
+		t.Parallel()
+
+		dir, err := filepath.EvalSymlinks(t.TempDir())
+		must.NoError(t, err)
+
+		// Nothing here yet, so it is taken for a repo.
+		test.Eq(t, filepath.Join(dir, ".tours"), toursDir(dir))
+
+		// A .tours folder is a folder of tours, wherever it is opened from.
+		test.Eq(t, filepath.Join(dir, ".tours"), toursDir(filepath.Join(dir, ".tours")))
+
+		a := &application{streams: Streams{Stdout: io.Discard, Stderr: io.Discard}}
+		must.NoError(t, a.scaffold(dir, "first"))
+		test.Eq(t, dir, toursDir(dir))
+
+		must.NoError(t, a.scaffold(toursDir(dir), "second"))
+
+		code, stdout, _ := run(t, "validate", "--strict", dir)
+		test.Eq(t, ExitClean, code, test.Sprint(stdout))
+		test.StrContains(t, stdout, "in 2 tours")
 	})
 }
 
