@@ -14,7 +14,6 @@ import (
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/library"
 	"github.com/primandproper/docent/internal/logs"
-	"github.com/primandproper/docent/internal/version"
 	"github.com/primandproper/docent/internal/workspace"
 
 	"github.com/spf13/cobra"
@@ -51,7 +50,7 @@ func (a *application) doctor(ctx context.Context, path string) error {
 	}
 
 	b.WriteString("docent\n")
-	line("version", version.Version)
+	line("version", buildDetail())
 	line("platform", runtime.GOOS+"/"+runtime.GOARCH+", "+command(ctx, "sw_vers", "-productVersion"))
 	line("git", strings.TrimPrefix(command(ctx, "git", "--version"), "git version "))
 	line("webview", "WebKit "+command(ctx, "plutil", "-extract", "CFBundleVersion", "raw", "/System/Library/Frameworks/WebKit.framework/Resources/Info.plist"))

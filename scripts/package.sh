@@ -12,11 +12,15 @@ VERSION="${1:?usage: package.sh <version>}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${ROOT}/bin/release"
 APP="${OUT}/Docent.app"
-MODULE="github.com/primandproper/docent"
+# Where the version and commit are stamped: primitives-go's version package.
+STAMP="github.com/primandproper/primitives-go/v2/version"
 # The oldest macOS the app supports. Keep in step with LSMinimumSystemVersion in build/darwin/Info.plist.
 MIN_MACOS="12.0"
 
 cd "${ROOT}"
+
+COMMIT="$(git rev-parse HEAD)"
+COMMIT_TIME="$(git log -1 --format=%cI)"
 
 (cd frontend && pnpm install --frozen-lockfile && pnpm run build)
 
@@ -29,7 +33,7 @@ for arch in arm64 amd64; do
     CGO_LDFLAGS="-mmacosx-version-min=${MIN_MACOS}" \
     MACOSX_DEPLOYMENT_TARGET="${MIN_MACOS}" \
     go build -tags production -trimpath -buildvcs=false \
-    -ldflags "-w -s -X ${MODULE}/internal/version.Version=${VERSION}" \
+    -ldflags "-w -s -X ${STAMP}.Version=${VERSION} -X ${STAMP}.CommitHash=${COMMIT} -X ${STAMP}.CommitTime=${COMMIT_TIME}" \
     -o "${OUT}/docent-${arch}" .
 done
 

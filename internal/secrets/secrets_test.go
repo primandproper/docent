@@ -2,40 +2,21 @@ package secrets
 
 import (
 	"errors"
-	"os"
 	"testing"
 
 	"github.com/shoenig/test"
 	"github.com/shoenig/test/must"
-	"github.com/zalando/go-keyring"
 )
 
-func TestMain(m *testing.M) {
-	// The tests must never touch the real Keychain.
-	keyring.MockInit()
-	os.Exit(m.Run())
-}
-
-func TestStore(T *testing.T) {
+func TestNewStore(T *testing.T) {
 	T.Parallel()
 
-	T.Run("a secret is stored, read back, replaced and removed", func(t *testing.T) {
+	T.Run("the credential store is built without being asked anything", func(t *testing.T) {
 		t.Parallel()
 
-		store := NewStore(nil, nil)
-
-		_, err := store.Get(t.Context(), "round-trip")
-		test.ErrorIs(t, err, ErrNotFound)
-
-		must.NoError(t, store.Set(t.Context(), "round-trip", "first"))
-		must.NoError(t, store.Set(t.Context(), "round-trip", "second"))
-
-		secret, err := store.Get(t.Context(), "round-trip")
+		store, err := NewStore(nil, nil)
 		must.NoError(t, err)
-		test.Eq(t, "second", secret)
-
-		must.NoError(t, store.Delete(t.Context(), "round-trip"))
-		test.ErrorIs(t, store.Delete(t.Context(), "round-trip"), ErrNotFound)
+		must.NoError(t, store.Close())
 	})
 }
 
@@ -47,17 +28,17 @@ func TestMemory(T *testing.T) {
 
 		store := &Memory{}
 
-		_, err := store.Get(t.Context(), "x")
+		_, err := store.GetSecret(t.Context(), "x")
 		test.ErrorIs(t, err, ErrNotFound)
-		test.ErrorIs(t, store.Delete(t.Context(), "x"), ErrNotFound)
+		test.ErrorIs(t, store.DeleteSecret(t.Context(), "x"), ErrNotFound)
 
-		must.NoError(t, store.Set(t.Context(), "x", "secret"))
+		must.NoError(t, store.SetSecret(t.Context(), "x", "secret"))
 
-		secret, err := store.Get(t.Context(), "x")
+		secret, err := store.GetSecret(t.Context(), "x")
 		must.NoError(t, err)
 		test.Eq(t, "secret", secret)
 
-		must.NoError(t, store.Delete(t.Context(), "x"))
+		must.NoError(t, store.DeleteSecret(t.Context(), "x"))
 	})
 }
 

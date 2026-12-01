@@ -1,6 +1,10 @@
 // Package secrets keeps an integration's token in the operating system's
 // credential store: the Keychain on macOS, the Secret Service on Linux and the
 // Credential Manager on Windows. A token never goes in a config file.
+//
+// The store itself is primitives-go's keyring provider. What is Docent's is
+// the name its secrets are filed under, and Resolve: the environment first,
+// then the store, and which of them answered.
 package secrets
 
 import (
@@ -10,13 +14,11 @@ import (
 
 	"github.com/primandproper/primitives-go/v2/observability/logging"
 	"github.com/primandproper/primitives-go/v2/observability/tracing"
-
-	"github.com/zalando/go-keyring"
+	psecrets "github.com/primandproper/primitives-go/v2/secrets"
+	"github.com/primandproper/primitives-go/v2/secrets/keyring"
 )
 
 const (
-	o11yName = "secrets"
-
 	// service is the name every Docent secret is filed under.
 	service = "docent"
 
@@ -25,85 +27,27 @@ const (
 	SourceStore       = "credential store"
 )
 
-// ErrNotFound is returned for a secret that was never stored.
-var ErrNotFound = errors.New("no such secret")
+// ErrNotFound is what a store returns for a secret that was never stored.
+var ErrNotFound = psecrets.ErrSecretNotFound
 
-type (
-	// Store is the credential store. A secret is named after the
-	// integration it belongs to.
-	Store interface {
-		// Get returns a secret, or ErrNotFound.
-		Get(ctx context.Context, name string) (string, error)
-		// Set stores a secret, replacing any that was there.
-		Set(ctx context.Context, name, secret string) error
-		// Delete removes a secret. Removing one that isn't there is ErrNotFound.
-		Delete(ctx context.Context, name string) error
-	}
+// Store is the credential store, read and written. A secret is named after
+// the integration it belongs to. GetSecret and DeleteSecret return an error
+// matching ErrNotFound for a secret that isn't there.
+type Store interface {
+	psecrets.SecretSource
+	psecrets.SecretWriter
+}
 
-	keyringStore struct {
-		_      struct{}
-		logger logging.Logger
-		tracer tracing.Tracer
-	}
-)
-
-var _ Store = (*keyringStore)(nil)
+var _ Store = (*keyring.SecretSource)(nil)
 
 // NewStore returns the operating system's credential store.
-func NewStore(logger logging.Logger, tracerProvider tracing.Provider) Store {
-	return &keyringStore{
-		logger: logging.NewNamedLogger(logger, o11yName),
-		tracer: tracing.NewNamedTracer(tracerProvider, o11yName),
-	}
-}
-
-func (s *keyringStore) Get(ctx context.Context, name string) (string, error) {
-	_, span := s.tracer.StartSpan(ctx)
-	defer span.End()
-
-	secret, err := keyring.Get(service, name)
-	if errors.Is(err, keyring.ErrNotFound) {
-		return "", fmt.Errorf("%q: %w", name, ErrNotFound)
-	}
-
+func NewStore(logger logging.Logger, tracerProvider tracing.Provider) (Store, error) {
+	store, err := keyring.NewSecretSource(service, keyring.WithLogger(logger), keyring.WithTracerProvider(tracerProvider))
 	if err != nil {
-		return "", fmt.Errorf("reading %q from the credential store: %w", name, err)
+		return nil, fmt.Errorf("opening the credential store: %w", err)
 	}
 
-	return secret, nil
-}
-
-func (s *keyringStore) Set(ctx context.Context, name, secret string) error {
-	_, span := s.tracer.StartSpan(ctx)
-	defer span.End()
-
-	// On macOS this hands the secret to /usr/bin/security on its standard
-	// input, so it is never an argument another process could read.
-	if err := keyring.Set(service, name, secret); err != nil {
-		return fmt.Errorf("storing %q in the credential store: %w", name, err)
-	}
-
-	s.logger.WithValue("name", name).Info("stored a secret")
-
-	return nil
-}
-
-func (s *keyringStore) Delete(ctx context.Context, name string) error {
-	_, span := s.tracer.StartSpan(ctx)
-	defer span.End()
-
-	err := keyring.Delete(service, name)
-	if errors.Is(err, keyring.ErrNotFound) {
-		return fmt.Errorf("%q: %w", name, ErrNotFound)
-	}
-
-	if err != nil {
-		return fmt.Errorf("removing %q from the credential store: %w", name, err)
-	}
-
-	s.logger.WithValue("name", name).Info("removed a secret")
-
-	return nil
+	return store, nil
 }
 
 // Resolve finds a secret: in the environment variable first, which is the
@@ -121,7 +65,7 @@ func Resolve(ctx context.Context, store Store, getenv func(string) string, envVa
 		return "", "", nil
 	}
 
-	secret, err = store.Get(ctx, name)
+	secret, err = store.GetSecret(ctx, name)
 
 	switch {
 	case errors.Is(err, ErrNotFound):

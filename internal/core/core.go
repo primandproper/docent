@@ -103,7 +103,9 @@ func New(opts *Options) (*Core, error) {
 
 	store := opts.Secrets
 	if store == nil {
-		store = secrets.NewStore(opts.Logger, opts.TracerProvider)
+		if store, err = secrets.NewStore(opts.Logger, opts.TracerProvider); err != nil {
+			return nil, err
+		}
 	}
 
 	c := &Core{
@@ -119,7 +121,7 @@ func New(opts *Options) (*Core, error) {
 
 	if c.IntegrationsOn() {
 		if c.Flags = opts.Flags; c.Flags == nil {
-			c.Flags = flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{
+			c.Flags, err = flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{
 				Host:           c.LaunchDarklyHost(),
 				Logger:         opts.Logger,
 				TracerProvider: opts.TracerProvider,
@@ -128,6 +130,9 @@ func New(opts *Options) (*Core, error) {
 					return token, tokenErr
 				},
 			})
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 

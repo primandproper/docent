@@ -34,9 +34,11 @@ product design and the source of truth for what gets built; milestones M0 to M6 
 - `internal/links`: expands `{{var}}` link templates and refuses anything that isn't http(s). A `flag` card's keys
   are checked here.
 - `internal/flags`: `Provider` reads a feature flag's status for a `flag` link card; `launchdarkly.go` is the one
-  implementation, and the only place an HTTP request is made. `flagstest` is a stand-in LaunchDarkly server for
-  tests and for the browser-test fixture.
-- `internal/secrets`: `Store`, the operating system's credential store, where an integration's token lives.
+  implementation, and the only place an HTTP request is made. It is built on primitives-go's `httpclient`, with
+  redirects refused and what is read of an answer bounded. `flagstest` is a stand-in LaunchDarkly server for tests
+  and for the browser-test fixture.
+- `internal/secrets`: `Store`, the operating system's credential store, where an integration's token lives. The
+  store is primitives-go's `secrets/keyring`; `Resolve` (environment, then store) and the `Memory` fake are ours.
 - `internal/editor`: `Launcher`, open-in-editor with detection and fallback. Commands come from built-in presets or
   the user config only, never from a tour or a workspace file.
 - `internal/core`: wires the services for one opened folder. Every CLI command builds a `core.Core`; the app builds
@@ -45,7 +47,8 @@ product design and the source of truth for what gets built; milestones M0 to M6 
   it in the same change as any tour-format or CLI change.
 - `internal/diag`: the diagnostic type and codes. The JSON shape and the codes are a stable contract: add, never
   rename or reuse.
-- `internal/logs`: the file logger (`~/Library/Logs/docent/docent.log`). Stdout belongs to command output.
+- `internal/logs`: opens the log file (`~/Library/Logs/docent/docent.log`) and points primitives-go's slog logger
+  at it. Stdout belongs to command output.
 - `internal/perf`: the design's performance budgets as tests.
 - `schema/`: `tour.v1.json` and `visual.v1.json`, embedded by the `schema` package.
 - `cmd/tools/fixture`: builds a workspace of real git repos from `frontend/e2e/testdata`, with drift, and records
@@ -116,6 +119,9 @@ make test_e2e ARGS=--ui # browser tests only
   (or a `flagstest` server) through `core.Options` or `cli.Options`.
 - Each package's concrete type takes a logger and tracer provider and names itself with an `o11yName` const. Nil is
   fine for both (tests pass nil).
+- Prefer a primitives-go package to a copy of one: the HTTP client, cache, clock, logger, credential store and
+  build version all come from it. The version and commit are stamped into its `version` package by
+  `scripts/package.sh`.
 - Go tests: `shoenig/test`, subtests always, `T`/`t` naming, parallel everywhere. In-memory fakes:
   `gitsrc.Memory`, `tour.MemoryStore`.
 - `internal/tour/testdata/corpus` is real-world tours, byte for byte, with `manifest.json` recording their source

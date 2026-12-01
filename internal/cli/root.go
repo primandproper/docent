@@ -18,7 +18,6 @@ import (
 	"github.com/primandproper/docent/internal/logs"
 	"github.com/primandproper/docent/internal/secrets"
 	"github.com/primandproper/docent/internal/tour"
-	"github.com/primandproper/docent/internal/version"
 
 	"github.com/primandproper/primitives-go/v2/observability/logging"
 	"github.com/primandproper/primitives-go/v2/observability/tracing"
@@ -146,7 +145,7 @@ func (a *application) newRootCommand() *cobra.Command {
 		Long: "Docent opens a window for walking the tours found under a folder (default: the\n" +
 			"current one). Subcommands run headless.",
 		Args:          cobra.MaximumNArgs(1),
-		Version:       version.Version,
+		Version:       buildVersion(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRun: func(*cobra.Command, []string) {
