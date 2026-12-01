@@ -1,6 +1,7 @@
 package flags_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/flags/flagstest"
+
+	clockmock "github.com/primandproper/primitives-go/v2/clock/mock"
 
 	"github.com/shoenig/test"
 	"github.com/shoenig/test/must"
@@ -40,7 +43,16 @@ func newProvider(t *testing.T, server *flagstest.Server, cfg *flags.LaunchDarkly
 
 	cfg.Transport = server.Client().Transport
 
-	return flags.NewLaunchDarkly(cfg)
+	return mustProvider(t, cfg)
+}
+
+func mustProvider(t *testing.T, cfg *flags.LaunchDarklyConfig) flags.Provider {
+	t.Helper()
+
+	provider, err := flags.NewLaunchDarkly(cfg)
+	must.NoError(t, err)
+
+	return provider
 }
 
 func TestLaunchDarkly(T *testing.T) {
@@ -203,6 +215,47 @@ func TestLaunchDarkly(T *testing.T) {
 		test.StrContains(t, unreachable.Reason, "can't be reached")
 	})
 
+	T.Run("an answer that is late, isn't JSON or is too big is a state too", func(t *testing.T) {
+		t.Parallel()
+
+		answering := func(handler http.HandlerFunc) flags.Provider {
+			server := httptest.NewTLSServer(handler)
+			t.Cleanup(server.Close)
+
+			return mustProvider(t, &flags.LaunchDarklyConfig{Host: server.URL, Token: token, Transport: server.Client().Transport})
+		}
+
+		release := make(chan struct{})
+		t.Cleanup(func() { close(release) })
+
+		impatient, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+		t.Cleanup(cancel)
+
+		late := answering(func(_ http.ResponseWriter, r *http.Request) {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}).Status(impatient, request("new-checkout-flow", "production"))
+		test.Eq(t, flags.StateUnavailable, late.State)
+		test.StrContains(t, late.Reason, "didn't answer in time")
+
+		garbled := answering(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("<html>not a flag</html>"))
+		}).Status(t.Context(), request("new-checkout-flow", "production"))
+		test.Eq(t, flags.StateUnavailable, garbled.State)
+		test.StrContains(t, garbled.Reason, "couldn't be read")
+
+		// Valid JSON, but more of it than is ever read.
+		huge := answering(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"name":"`))
+			_, _ = w.Write(bytes.Repeat([]byte("a"), 9<<20))
+			_, _ = w.Write([]byte(`"}`))
+		}).Status(t.Context(), request("new-checkout-flow", "production"))
+		test.Eq(t, flags.StateUnavailable, huge.State)
+		test.StrContains(t, huge.Reason, "couldn't be read")
+	})
+
 	T.Run("with no token nothing is asked", func(t *testing.T) {
 		t.Parallel()
 
@@ -252,7 +305,7 @@ func TestLaunchDarkly(T *testing.T) {
 		}))
 		t.Cleanup(redirector.Close)
 
-		redirected := flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{Host: redirector.URL, Token: token, Transport: redirector.Client().Transport}).
+		redirected := mustProvider(t, &flags.LaunchDarklyConfig{Host: redirector.URL, Token: token, Transport: redirector.Client().Transport}).
 			Status(t.Context(), request("new-checkout-flow", "production"))
 		test.Eq(t, flags.StateUnavailable, redirected.State)
 		test.StrContains(t, redirected.Reason, "redirects")
@@ -260,7 +313,7 @@ func TestLaunchDarkly(T *testing.T) {
 
 		for _, host := range []string{"http://ld.example.com", "ld.example.com", "https://user:pw@ld.example.com", "https://ld.example.com/path", "https://ld.example.com?x=1", "file:///etc/passwd"} {
 			asked := false
-			provider := flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{Host: host, Token: func(context.Context) (string, error) {
+			provider := mustProvider(t, &flags.LaunchDarklyConfig{Host: host, Token: func(context.Context) (string, error) {
 				asked = true
 				return flagstest.Token, nil
 			}})
@@ -277,7 +330,11 @@ func TestLaunchDarkly(T *testing.T) {
 		t.Cleanup(server.Close)
 
 		now := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-		provider := newProvider(t, server, &flags.LaunchDarklyConfig{Now: func() time.Time { return now }})
+		provider := newProvider(t, server, &flags.LaunchDarklyConfig{Clock: &clockmock.ClockMock{
+			NowFunc: func() time.Time { return now },
+			//nolint:gocritic // `now.Sub` would fix now as it is here, and the test moves it
+			SinceFunc: func(at time.Time) time.Duration { return now.Sub(at) },
+		}})
 
 		flagRequests := func() int {
 			count := 0

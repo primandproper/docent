@@ -179,7 +179,7 @@ func TestService_FlagStatus(T *testing.T) {
 		must.NoError(t, err)
 		test.Eq(t, "", token+source)
 
-		must.NoError(t, w.core.Secrets.Set(t.Context(), flags.LaunchDarkly, "api-stored"))
+		must.NoError(t, w.core.Secrets.SetSecret(t.Context(), flags.LaunchDarkly, "api-stored"))
 
 		token, source, err = w.core.LaunchDarklyToken(t.Context())
 		must.NoError(t, err)
