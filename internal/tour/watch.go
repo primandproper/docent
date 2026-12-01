@@ -2,11 +2,11 @@ package tour
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/primandproper/primitives-go/v2/observability/logging"
@@ -20,6 +20,11 @@ const watchDebounce = 75 * time.Millisecond
 // tourDirParents are the names directly under a workspace root that can lead
 // to tours. Changes to anything else at that level are none of our business.
 var tourDirParents = []string{".tours", ".vscode", ".github", Extension}
+
+// maxWatchedDirs caps how much of one searched folder is watched. A folder of
+// tours is nowhere near it; a big checkout with no tours yet would be, and
+// every watched file costs a file descriptor.
+const maxWatchedDirs = 1024
 
 // Watch calls onChange, debounced, whenever a tour or anything beside one
 // (a body file, a map) changes under root or the extra paths, until ctx is
@@ -35,7 +40,7 @@ func Watch(ctx context.Context, logger logging.Logger, onChange func(), root str
 
 	bases := map[string]bool{}
 
-	for i, base := range append([]string{root}, extraPaths...) {
+	for _, base := range append([]string{root}, extraPaths...) {
 		abs, absErr := filepath.Abs(base)
 		if absErr != nil {
 			continue
@@ -47,11 +52,16 @@ func Watch(ctx context.Context, logger logging.Logger, onChange func(), root str
 			continue
 		}
 
-		bases[abs] = i > 0
-
-		for _, td := range tourDirs {
-			addTree(watcher, filepath.Join(abs, td))
+		// What is watched is what Discover searches.
+		locations := codeTourDirs(abs)
+		for _, dir := range locations {
+			addTree(watcher, dir, everything)
 		}
+
+		how := searchDepth(locations)
+		bases[abs] = how == folder
+
+		addTree(watcher, abs, how)
 	}
 
 	go func() {
@@ -80,7 +90,15 @@ func Watch(ctx context.Context, logger logging.Logger, onChange func(), root str
 				}
 
 				if event.Has(fsnotify.Create) {
-					addTree(watcher, event.Name)
+					// A new CodeTour location is watched whole, any other
+					// folder as far as Discover would look into it, and a
+					// skipped one (.git, say) not at all.
+					switch name := filepath.Base(event.Name); {
+					case slices.Contains(tourDirParents, name):
+						addTree(watcher, event.Name, everything)
+					case !prunable(name):
+						addTree(watcher, event.Name, folder)
+					}
 				}
 
 				if timer == nil {
@@ -107,40 +125,49 @@ func Watch(ctx context.Context, logger logging.Logger, onChange func(), root str
 	return nil
 }
 
-// relevant filters out changes directly inside a workspace root that can't
-// affect tours. bases maps each watched base to whether it is an extra path,
-// which may hold tours directly.
+// relevant filters out changes directly inside a searched folder that can't
+// affect tours. bases maps each one to whether it is searched as a folder of
+// tours, where anything but a skipped folder may matter (a step's body, a
+// map), rather than as a workspace, where only its tours and CodeTour's
+// locations do.
 func relevant(event fsnotify.Event, bases map[string]bool) bool {
 	if event.Op == fsnotify.Chmod {
 		return false
 	}
 
-	holdsTours, isBase := bases[filepath.Dir(event.Name)]
+	ofTours, isBase := bases[filepath.Dir(event.Name)]
 	if !isBase {
 		return true
 	}
 
 	name := filepath.Base(event.Name)
 
-	return slices.Contains(tourDirParents, name) || (holdsTours && filepath.Ext(name) == Extension)
+	switch {
+	case slices.Contains(tourDirParents, name), strings.HasSuffix(name, Extension):
+		return true
+	default:
+		return ofTours && !prunable(name)
+	}
 }
 
-// addTree watches dir and every directory under it. fsnotify isn't recursive,
-// and a missing dir is fine: it is picked up when it appears.
-func addTree(watcher *fsnotify.Watcher, dir string) {
-	//nolint:errcheck // best effort: an unwatchable folder just doesn't live-reload
-	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return fs.SkipAll
-			}
+// addTree watches dir and the directories under it, as far as Discover would
+// look. fsnotify isn't recursive, and a missing dir is fine: it is picked up
+// when it appears.
+func addTree(watcher *fsnotify.Watcher, dir string, how depth) {
+	watched := 0
 
+	//nolint:errcheck // best effort: an unwatchable folder just doesn't live-reload
+	_ = walk(dir, how, func(path string, d fs.DirEntry) error {
+		if !d.IsDir() {
 			return nil
 		}
 
-		if d.IsDir() {
-			_ = watcher.Add(path)
+		watched++
+		if watched > maxWatchedDirs {
+			return fs.SkipAll
 		}
+
+		_ = watcher.Add(path)
 
 		return nil
 	})

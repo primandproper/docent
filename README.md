@@ -5,7 +5,7 @@ A native macOS app for walking guided tours of code. Tours are
 optional extension fields on top. The full design is in [docs/design.md](docs/design.md).
 
 ```sh
-docent .                            # open the tours under a folder
+docent .                            # open a folder: a repo, its .tours, or any folder of tours
 docent open <tour> --step <id>      # open one tour at a step
 docent new cache-invalidation       # scaffold a tour, a map and a body folder
 docent resolve <tour> --step <id>   # print the code a step's anchor lands on

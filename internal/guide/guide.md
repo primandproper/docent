@@ -7,7 +7,9 @@ is everything you need to produce one that validates.
 ## The loop
 
 1. Explore every repo the tour touches before writing anything.
-2. `docent new <slug>` scaffolds `.tours/<slug>.tour` and `.tours/<slug>/` for step bodies.
+2. `docent new <slug>` scaffolds `.tours/<slug>.tour` and `.tours/<slug>/` for step bodies. Run in a folder of tours
+   (one that already has `.tour` files of its own, or with `--here`) it writes `<slug>.tour` and `<slug>/` right
+   there instead: use whichever path it prints in the commands below.
 3. Write the system map first (see below): it forces you to decide what the systems are and how they connect.
 4. Write steps. After each one, run `docent resolve .tours/<slug>.tour --step <id>` and read what it prints. That is
    the code the reader will see highlighted. If it isn't what you meant, fix the anchor.
@@ -95,7 +97,7 @@ Run `docent schema` for the full JSON Schema.
 | `title` | Short, shown in the step rail. |
 | `description` | Required. One line saying what the step is about. Shown when there is no `body`. |
 | `body` | A Markdown file, relative to the tour file, with the step's full narrative. Use it for anything longer than a sentence or two so you never write paragraphs inside a JSON string. |
-| `repo` | A key of `repos`. `file` and `directory` are then relative to that repo's root. Without it they are relative to the folder that contains `.tours/`. |
+| `repo` | A key of `repos`. `file` and `directory` are then relative to that repo's root. Without it they are relative to the folder that contains `.tours/`, or to the tour's own folder when it isn't in a `.tours/`. |
 | `file` | The file to show. |
 | `pattern` + `line` | Where in the file. See below. |
 | `selection` | `{ "start": { "line", "character" }, "end": { "line", "character" } }` to highlight a range of lines instead of one. With a `pattern`, it moves with the match. |

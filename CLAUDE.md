@@ -9,7 +9,9 @@ product design and the source of truth for what gets built; milestones M0 to M6 
   root package, and `go:embed` can't reach up a directory.
 - `internal/cli`: cobra commands. No arguments or a folder opens the app; a subcommand runs headless.
 - `internal/app`: the Wails service the frontend calls. It is the trust boundary: validate every argument here.
-- `internal/tour`: discovery, parsing, the model, and `Watch` (live reload). `Parse` keeps the document as an ordered tree (`Tour.Raw`) so
+- `internal/tour`: discovery, parsing, the model, and `Watch` (live reload). An opened folder is searched itself,
+  recursively, unless it has a CodeTour location (`.tours` and friends): then only those and its top level are.
+  `Watch` watches what `Discover` searches (`walk` is shared). `Parse` keeps the document as an ordered tree (`Tour.Raw`) so
   unknown fields and key order survive.
 - `internal/orderedjson`: the ordered JSON tree behind that.
 - `internal/gitsrc`: `FileSource` (reads confined to a root; `Confine` is the path-escape check) and `Git`, the

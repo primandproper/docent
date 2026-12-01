@@ -84,30 +84,63 @@ func (a *application) newGuideCommand() *cobra.Command {
 }
 
 func (a *application) newNewCommand() *cobra.Command {
-	return &cobra.Command{
+	var here bool
+
+	cmd := &cobra.Command{
 		Use:   "new <slug>",
-		Short: "Scaffold .tours/<slug>.tour, with a folder for its step bodies and a map stub.",
-		Args:  cobra.ExactArgs(1),
+		Short: "Scaffold <slug>.tour, with a folder for its step bodies and a map stub.",
+		Long: "New writes .tours/<slug>.tour under the current folder. In a folder of tours (one that\n" +
+			"already has tours of its own, or a .tours folder itself) it writes beside them instead,\n" +
+			"and --here does that in any folder.",
+		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			dir, err := os.Getwd()
 			if err != nil {
 				return fmt.Errorf("finding the current folder: %w", err)
 			}
 
+			if !here {
+				dir = toursDir(dir)
+			}
+
 			return a.scaffold(dir, args[0])
 		},
 	}
+
+	cmd.Flags().BoolVar(&here, "here", false, "write the tour in the current folder, not in .tours under it")
+
+	return cmd
 }
 
-// scaffold writes a starter tour under dir/.tours. It never overwrites.
+// toursDir is where a new tour goes for someone standing in dir: dir itself
+// when it is already a folder of tours, and otherwise its .tours.
+func toursDir(dir string) string {
+	inside := filepath.Join(dir, ".tours")
+
+	if tour.WorkspaceRoot(dir) != dir {
+		return dir
+	}
+
+	if _, err := os.Stat(inside); err == nil {
+		return inside
+	}
+
+	if own, err := filepath.Glob(filepath.Join(dir, "*"+tour.Extension)); err == nil && len(own) > 0 {
+		return dir
+	}
+
+	return inside
+}
+
+// scaffold writes a starter tour in dir. It never overwrites.
 func (a *application) scaffold(dir, slug string) error {
 	if !slugPattern.MatchString(slug) {
 		return fmt.Errorf("%q is not a slug: use lowercase letters, digits and hyphens", slug)
 	}
 
-	tourPath := filepath.Join(dir, ".tours", slug+tour.Extension)
-	bodyPath := filepath.Join(dir, ".tours", slug, "01-overview.md")
-	mapPath := filepath.Join(dir, ".tours", slug, "map.mmd")
+	tourPath := filepath.Join(dir, slug+tour.Extension)
+	bodyPath := filepath.Join(dir, slug, "01-overview.md")
+	mapPath := filepath.Join(dir, slug, "map.mmd")
 
 	for _, path := range []string{tourPath, bodyPath, mapPath} {
 		if _, err := os.Stat(path); err == nil {

@@ -116,6 +116,20 @@ func TestLoad(T *testing.T) {
 		test.Eq(t, filepath.Dir(opened), cfg.CloneRoot())
 	})
 
+	T.Run("a repo's tours folder looks for checkouts where the repo would", func(t *testing.T) {
+		t.Parallel()
+
+		repo := tempDir(t)
+		mkdir(t, repo, ".git")
+		write(t, filepath.Join(repo, FileName), `{"vars": {"env": "prod"}}`)
+
+		cfg, err := Load(filepath.Join(repo, ".tours"), "")
+		must.NoError(t, err)
+		test.Eq(t, filepath.Join(repo, FileName), cfg.WorkspacePath)
+		test.Eq(t, []string{repo, filepath.Dir(repo)}, cfg.RepoRoots())
+		test.Eq(t, filepath.Dir(repo), cfg.CloneRoot())
+	})
+
 	T.Run("a malformed file is an error that names it", func(t *testing.T) {
 		t.Parallel()
 

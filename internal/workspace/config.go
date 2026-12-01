@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/primandproper/docent/internal/tour"
+
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/tailscale/hujson"
 )
@@ -209,6 +211,13 @@ func absolute(base, path string) string {
 	return filepath.Clean(path)
 }
 
+// home is the opened folder, or the workspace it belongs to when what was
+// opened is a tours folder inside one (a repo's .tours): checkouts sit beside
+// the repo, not beside its tours.
+func (c *Config) home() string {
+	return tour.WorkspaceRoot(c.Root)
+}
+
 // RepoRoots lists the folders to look for checkouts in, in order: the opened
 // folder, the workspace file's roots, the user's, and last the opened folder's
 // parent. The parent is what makes the plain case need no config: clone the
@@ -218,11 +227,13 @@ func (c *Config) RepoRoots() []string {
 		return append(append([]string{}, c.Workspace.RepoRoots...), c.User.RepoRoots...)
 	}
 
-	roots := []string{c.Root}
+	home := c.home()
+
+	roots := []string{home}
 	roots = append(roots, c.Workspace.RepoRoots...)
 	roots = append(roots, c.User.RepoRoots...)
 
-	if parent := filepath.Dir(c.Root); parent != c.Root {
+	if parent := filepath.Dir(home); parent != home {
 		roots = append(roots, parent)
 	}
 
@@ -237,11 +248,13 @@ func (c *Config) CloneRoot() string {
 		return configured[0]
 	}
 
-	if _, err := os.Stat(filepath.Join(c.Root, ".git")); err == nil {
-		return filepath.Dir(c.Root)
+	home := c.home()
+
+	if _, err := os.Stat(filepath.Join(home, ".git")); err == nil {
+		return filepath.Dir(home)
 	}
 
-	return c.Root
+	return home
 }
 
 // TourPaths lists the extra places to look for tours.

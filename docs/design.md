@@ -48,7 +48,7 @@ The walk view is the product: a step rail, a read-only code pane, a narrative pa
 
 The highlighted map node and the highlighted code band always describe the same step; moving to the next step moves both.
 
-**Launch and discovery.** `docent [path]` opens a window on the folder `path` (default `.`). Docent finds tours in `.tours/`, `.vscode/tours/` and `.github/tours/` (the CodeTour locations), plus any `tourPaths` in the workspace config. The tour picker lists each tour's title, description, the repos it touches, and its health: all anchors resolve, N drifted, or a repo is missing. A tour with `generatedBy` and no `reviewedBy` carries an **Unreviewed draft** badge.
+**Launch and discovery.** `docent [path]` opens a window on the folder `path` (default `.`). The folder you give is where Docent looks: it finds the `.tour` files in `path` and in the folders under it, so `path` can be an org-level tours folder or a repo's `.tours/` directly. Hidden folders, `node_modules` and checkouts nested inside it are skipped. A folder that has `.tours/`, `.vscode/tours/` or `.github/tours/` (the CodeTour locations) is a repo: there Docent searches those locations and the folder's own top level and goes no deeper, so opening a checkout never crawls it. Any `tourPaths` in the workspace config are searched the same way. Opening a repo's `.tours/` behaves as opening the repo does for everything else: `docent.json` is found above it and sibling checkouts beside the repo. The tour picker lists each tour's title, description, the repos it touches, and its health: all anchors resolve, N drifted, or a repo is missing. A tour with `generatedBy` and no `reviewedBy` carries an **Unreviewed draft** badge.
 
 **The library: several folders at once.** A company's tours rarely live in one place: repo A has its own, repo B has its own, and an org-wide tours repo explains how the two talk to each other. The picker therefore shows any number of folders, each as a group under its own name.
 
@@ -115,7 +115,7 @@ A tour is a CodeTour `.tour` JSON file with additive, flat fields; one file per 
 
 - Supported as-is: `title`, `description`, `ref`, `isPrimary`, `nextTour`, `steps[].title`, `description`, `file`, `directory`, `uri`, `line`, `pattern`, `selection`.
 - Kept in the file but ignored by Docent: `view`, `commands`, `stepMarker` (VS Code specific) and `when`. `when` is a JavaScript expression and is never evaluated.
-- `file` and `directory` resolve relative to the **tour root**, which is the directory containing `.tours/`. That's CodeTour's workspace root.
+- `file` and `directory` resolve relative to the **tour root**, which is the directory containing `.tours/`. That's CodeTour's workspace root. A tour that isn't in a CodeTour location is rooted at its own folder.
 
 **Tour-level extensions**
 
@@ -373,7 +373,7 @@ Agents author through the CLI and files; people review in the app. The app never
 | `docent open <tour> [--step <id>] [--var k=v]` | Open a specific tour and step. The `docent://open?tour=…&step=…` URL scheme does the same thing. |
 | `docent validate [paths…] [--json] [--strict]` | Check the schema, that repos resolve, that files exist at the ref, that lines are in range, that each `pattern` matches exactly once, that `mapFocus` ids exist in the map, and that visual bodies validate. Exit code 0 means clean, 1 means errors, 2 means warnings under `--strict`. |
 | `docent resolve <tour> --step <id>` | Print the resolved code for a step, with line numbers and drift status. This is how an agent checks that an anchor points where it thinks. |
-| `docent new <slug>` | Scaffold `<slug>.tour`, a `<slug>/` folder and a map stub. |
+| `docent new <slug>` | Scaffold `<slug>.tour`, a `<slug>/` folder and a map stub: in `.tours/`, or beside the tours already in the current folder (`--here` forces that). |
 | `docent fmt` | Canonicalize formatting. Changes no values. |
 | `docent stamp <tour> [--hashes]` | Move each repo's `stamp` to the commit its `ref` resolves to now. `--hashes` also records `contentHash` on each anchor at that commit (see drift). Moving a stamp without `--hashes` clears the old hashes, because a hash describes the code at its stamp. |
 | `docent review <tour> --name <n>` | Append a `reviewedBy` entry at the current refs, and refresh stamps and hashes as `docent stamp --hashes` does. |
