@@ -16,6 +16,9 @@ import * as flags$0 from "../flags/models.js";
 import * as gitsrc$0 from "../gitsrc/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as grafana$0 from "../grafana/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as links$0 from "../links/models.js";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -96,6 +99,17 @@ export function FlagStatus(path: string, flag: string, project: string, fresh: b
  */
 export function Folders(): $CancellablePromise<$models.Folder[] | null> {
     return $Call.ByID(681628789);
+}
+
+/**
+ * GrafanaStatus reads what a `grafana` link card is about: an alert rule's
+ * state, or whether a dashboard still exists. The frontend hands over which
+ * of the two and its UID, and nothing else: where the request goes and what
+ * it carries come from the reader's own configuration, never from the tour.
+ * Not knowing is an answer (a state), not an error.
+ */
+export function GrafanaStatus(path: string, kind: string, uid: string, fresh: boolean): $CancellablePromise<grafana$0.Status> {
+    return $Call.ByID(4248304442, path, kind, uid, fresh);
 }
 
 /**

@@ -46,6 +46,16 @@ export interface Link {
      * the configured one.
      */
     "project": string;
+
+    /**
+     * Alert is the UID of the Grafana alert rule a `grafana` card is about.
+     */
+    "alert": string;
+
+    /**
+     * Dashboard is the UID of the Grafana dashboard a `grafana` card is about.
+     */
+    "dashboard": string;
 }
 
 /**

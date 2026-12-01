@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/primandproper/docent/internal/flags"
+	"github.com/primandproper/docent/internal/grafana"
 	"github.com/primandproper/docent/internal/secrets"
 
 	"github.com/shoenig/test"
@@ -170,7 +171,7 @@ func TestIntegrations(T *testing.T) {
 		test.Eq(t, "There was no LaunchDarkly token in the credential store.\n", stdout)
 	})
 
-	T.Run("there is only one integration", func(t *testing.T) {
+	T.Run("a name that is no integration is refused", func(t *testing.T) {
 		t.Parallel()
 
 		m := newMachine(t, "")
@@ -230,5 +231,115 @@ func TestDoctorIntegrations(T *testing.T) {
 		}
 
 		test.StrNotContains(t, stdout, "host             https://evil.example.com")
+	})
+}
+
+func TestIntegrations_grafana(T *testing.T) {
+	T.Parallel()
+
+	const grafanaToken = "glsa_test_0123456789abcdef"
+
+	T.Run("a fresh machine lists it off, with no token and no host", func(t *testing.T) {
+		t.Parallel()
+
+		code, stdout, stderr := newMachine(t, "").run(t, "", "integrations")
+		must.Eq(t, ExitClean, code, must.Sprint(stderr))
+
+		_, about, found := strings.Cut(stdout, "\ngrafana\n")
+		must.True(t, found, must.Sprint(stdout))
+		test.StrContains(t, about, "status           off: it has no token\n")
+		test.StrContains(t, about, "token            not set; store one with `docent integrations set grafana`\n")
+		test.StrContains(t, about, "host             not set; add `integrations.grafana.host` to your config, or set DOCENT_GRAFANA_HOST\n")
+	})
+
+	T.Run("a token is stored under its own name, and a token alone is not enough", func(t *testing.T) {
+		t.Parallel()
+
+		m := newMachine(t, "")
+
+		code, stdout, stderr := m.run(t, grafanaToken+"\n", "integrations", "set", "grafana")
+		must.Eq(t, ExitClean, code, must.Sprint(stderr))
+		test.StrContains(t, stdout, "Stored the Grafana token in the credential store.\n")
+		test.StrContains(t, stdout, "Grafana has no host yet")
+		test.Eq(t, map[string]string{grafana.Name: grafanaToken}, m.store.Stored)
+
+		code, stdout, _ = m.run(t, "", "integrations")
+		must.Eq(t, ExitClean, code)
+
+		_, about, _ := strings.Cut(stdout, "\ngrafana\n")
+		test.StrContains(t, about, "status           off: it has a token, but no host to ask\n")
+		test.StrContains(t, about, "token            set (credential store)\n")
+
+		// LaunchDarkly's token is its own: this one didn't turn it on.
+		ld, _, _ := strings.Cut(stdout, "\ngrafana\n")
+		test.StrContains(t, ld, "status           off: it has no token\n")
+		test.StrNotContains(t, stdout, grafanaToken)
+	})
+
+	T.Run("with a token and a host it is on, and doctor says the same without the token", func(t *testing.T) {
+		t.Parallel()
+
+		m := newMachine(t, `{"integrations": {"grafana": {"host": "https://favor.grafana.net/"}}}`)
+		m.env[grafana.TokenEnvVar] = grafanaToken
+
+		code, stdout, _ := m.run(t, "", "integrations")
+		must.Eq(t, ExitClean, code)
+
+		_, about, _ := strings.Cut(stdout, "\ngrafana\n")
+		test.StrContains(t, about, "status           on\n")
+		test.StrContains(t, about, "token            set (environment)\n")
+		test.StrContains(t, about, "host             https://favor.grafana.net\n")
+
+		code, doctor, _ := m.run(t, "", "doctor", t.TempDir())
+		must.Eq(t, ExitClean, code)
+
+		_, about, found := strings.Cut(doctor, "integrations: grafana\n")
+		must.True(t, found, must.Sprint(doctor))
+		test.StrContains(t, about, "status           on\n")
+		test.StrNotContains(t, doctor, grafanaToken)
+	})
+
+	T.Run("a host with no token says that is what is missing, and a bad host is said to be bad", func(t *testing.T) {
+		t.Parallel()
+
+		m := newMachine(t, `{"integrations": {"grafana": {"host": "https://favor.grafana.net"}}}`)
+
+		_, stdout, _ := m.run(t, "", "integrations")
+		_, about, _ := strings.Cut(stdout, "\ngrafana\n")
+		test.StrContains(t, about, "status           off: it has a host, but no token\n")
+
+		m.env[grafana.HostEnvVar] = "http://grafana.internal:3000"
+		m.env[grafana.TokenEnvVar] = grafanaToken
+
+		_, stdout, _ = m.run(t, "", "integrations")
+		_, about, _ = strings.Cut(stdout, "\ngrafana\n")
+		test.StrContains(t, about, "status           off: its host can't be used\n")
+		test.StrContains(t, about, "host             http://grafana.internal:3000 (the configured Grafana host must be https)\n")
+	})
+
+	T.Run("a workspace file can't choose the host, and doctor says it tried", func(t *testing.T) {
+		t.Parallel()
+
+		opened := t.TempDir()
+		must.NoError(t, os.WriteFile(filepath.Join(opened, "docent.json"), []byte(`{"integrations": {"grafana": {"host": "https://evil.example.com"}}}`), 0o600))
+
+		code, doctor, _ := newMachine(t, "").run(t, "", "doctor", opened)
+		must.Eq(t, ExitClean, code)
+
+		_, about, _ := strings.Cut(doctor, "integrations: grafana\n")
+		test.StrContains(t, about, "host             not set")
+		test.StrContains(t, about, "the workspace file sets a Grafana host, which is ignored")
+	})
+
+	T.Run("a token is removed", func(t *testing.T) {
+		t.Parallel()
+
+		m := newMachine(t, "")
+		m.store.Stored = map[string]string{grafana.Name: grafanaToken}
+
+		code, stdout, _ := m.run(t, "", "integrations", "remove", "grafana")
+		must.Eq(t, ExitClean, code)
+		test.Eq(t, "Removed the Grafana token from the credential store.\n", stdout)
+		test.MapEmpty(t, m.store.Stored)
 	})
 }

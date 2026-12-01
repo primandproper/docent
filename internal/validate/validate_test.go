@@ -511,3 +511,63 @@ func TestValidator_TourLinks(T *testing.T) {
 		test.Len(t, 0, diags)
 	})
 }
+
+func TestValidator_grafanaCards(T *testing.T) {
+	T.Parallel()
+
+	T.Run("a grafana card may name an alert or a dashboard and have no url, on a step and in a fence", func(t *testing.T) {
+		t.Parallel()
+
+		diags, err := newValidator(`{"docent": 1, "title": "t", "steps": [
+			{ "id": "a", "description": "d\n\n`+"```"+`docent-links\n- { kind: grafana, title: Latency, alert: be4x9k2 }\n- { kind: grafana, title: Items, dashboard: abc123 }\n`+"```"+`",
+			  "links": [
+				{ "kind": "grafana", "title": "Update latency", "alert": "be4x9k2_firing-1" },
+				{ "kind": "grafana", "title": "Items", "dashboard": "abc123", "url": "https://grafana.example.com/d/abc123/items?var-env=prod" },
+				{ "kind": "grafana", "title": "Plain", "url": "https://grafana.example.com/d/abc123" }
+			  ] }
+		]}`).Tour(t.Context(), tourPath)
+		must.NoError(t, err)
+		test.Len(t, 0, diags, test.Sprintf("%+v", diags))
+	})
+
+	T.Run("a UID that isn't one, or a card about both, is an error where it is", func(t *testing.T) {
+		t.Parallel()
+
+		diags, err := newValidator(`{"docent": 1, "title": "t", "steps": [
+			{ "id": "a", "description": "d\n\n`+"```"+`docent-links\n- { kind: grafana, title: Latency, alert: \"a/b\" }\n- { kind: grafana, title: Nothing }\n`+"```"+`",
+			  "links": [
+				{ "kind": "grafana", "title": "Bad alert", "alert": "../admin" },
+				{ "kind": "grafana", "title": "Bad dashboard", "dashboard": "abc 123" },
+				{ "kind": "grafana", "title": "Both", "alert": "be4x9k2", "dashboard": "abc123" }
+			  ] }
+		]}`).Tour(t.Context(), tourPath)
+		must.NoError(t, err)
+
+		var uids, fences, urls []string
+
+		for i := range diags {
+			line := diags[i].Pointer + " " + diags[i].Message
+
+			switch diags[i].Code {
+			case diag.CodeGrafanaUIDInvalid:
+				uids = append(uids, line)
+			case diag.CodeVisualInvalid:
+				fences = append(fences, line)
+			case diag.CodeLinkScheme:
+				urls = append(urls, line)
+			}
+		}
+
+		must.Len(t, 3, uids, must.Sprintf("%+v", diags))
+		test.StrContains(t, uids[0], "/steps/0/links/0/alert link \"Bad alert\": `alert` must be an alert rule's UID")
+		test.StrContains(t, uids[1], "/steps/0/links/1/dashboard link \"Bad dashboard\": `dashboard` must be a dashboard's UID")
+		test.StrContains(t, uids[2], "/steps/0/links/2/dashboard link \"Both\": a grafana card is about an `alert` or a `dashboard`, not both")
+
+		must.Len(t, 2, fences, must.Sprintf("%+v", diags))
+		test.StrContains(t, fences[0], "link \"Latency\": `alert` must be an alert rule's UID")
+		test.StrContains(t, fences[1], "link 2 needs a `title` and a `url`")
+
+		// A malformed UID is not also reported as a bad URL.
+		test.Len(t, 0, urls, test.Sprintf("%+v", diags))
+	})
+}

@@ -13,5 +13,11 @@ export interface Card {
     "problem": string;
     "flag": string;
     "project": string;
+
+    /**
+     * Alert and Dashboard are the UID a `grafana` card names, if it names one.
+     */
+    "alert": string;
+    "dashboard": string;
     "missing": string[] | null;
 }

@@ -408,23 +408,61 @@
         "kind",
         "title"
       ],
-      "if": {
-        "properties": {
-          "kind": {
-            "const": "flag"
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "flag"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "flag"
+            ]
+          },
+          "else": {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "grafana"
+                }
+              }
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "required": [
+                    "url"
+                  ]
+                },
+                {
+                  "required": [
+                    "alert"
+                  ]
+                },
+                {
+                  "required": [
+                    "dashboard"
+                  ]
+                }
+              ],
+              "not": {
+                "required": [
+                  "alert",
+                  "dashboard"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "url"
+              ]
+            }
           }
         }
-      },
-      "then": {
-        "required": [
-          "flag"
-        ]
-      },
-      "else": {
-        "required": [
-          "url"
-        ]
-      },
+      ],
       "properties": {
         "kind": {
           "enum": [
@@ -448,6 +486,16 @@
           "description": "For a flag card: the project the flag is in, when it isn't the configured one.",
           "type": "string",
           "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "alert": {
+          "description": "For a grafana card: the UID of the alert rule it is about. Docent shows the rule's state to a reader who set Grafana up.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,40}$"
+        },
+        "dashboard": {
+          "description": "For a grafana card: the UID of the dashboard it is about. Docent says whether it still exists.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,40}$"
         },
         "title": {
           "type": "string",

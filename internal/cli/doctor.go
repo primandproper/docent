@@ -12,6 +12,7 @@ import (
 
 	"github.com/primandproper/docent/internal/editor"
 	"github.com/primandproper/docent/internal/flags"
+	"github.com/primandproper/docent/internal/grafana"
 	"github.com/primandproper/docent/internal/library"
 	"github.com/primandproper/docent/internal/logs"
 	"github.com/primandproper/docent/internal/workspace"
@@ -126,7 +127,7 @@ func (a *application) doctor(ctx context.Context, path string) error {
 
 	b.WriteString("\nintegrations: " + flags.LaunchDarkly + "\n")
 
-	rows := integrationRows(ctx, services)
+	rows := launchDarklyRows(ctx, services)
 	for i := range rows {
 		line(rows[i][0], rows[i][1])
 	}
@@ -141,6 +142,17 @@ func (a *application) doctor(ctx context.Context, path string) error {
 
 	if cfg.Workspace.Integrations.LaunchDarkly.Host != "" {
 		line("note", "the workspace file sets a LaunchDarkly host, which is ignored: only the user config or "+flags.LaunchDarklyHostEnvVar+" can")
+	}
+
+	b.WriteString("\nintegrations: " + grafana.Name + "\n")
+
+	rows = grafanaRows(ctx, services)
+	for i := range rows {
+		line(rows[i][0], rows[i][1])
+	}
+
+	if cfg.Workspace.Integrations.Grafana.Host != "" {
+		line("note", "the workspace file sets a Grafana host, which is ignored: only the user config or "+grafana.HostEnvVar+" can")
 	}
 
 	b.WriteString("\ntours\n")

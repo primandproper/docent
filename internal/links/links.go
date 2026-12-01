@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/primandproper/docent/internal/flags"
+	"github.com/primandproper/docent/internal/grafana"
 	"github.com/primandproper/docent/internal/tour"
 	"github.com/primandproper/docent/internal/workspace"
 )
@@ -37,7 +38,10 @@ type (
 		Problem     string   `json:"problem"`
 		Flag        string   `json:"flag"`
 		Project     string   `json:"project"`
-		Missing     []string `json:"missing"`
+		// Alert and Dashboard are the UID a `grafana` card names, if it names one.
+		Alert     string   `json:"alert"`
+		Dashboard string   `json:"dashboard"`
+		Missing   []string `json:"missing"`
 	}
 
 	// Vars answers what a link variable's value is. Sources are consulted in
@@ -115,6 +119,22 @@ func FlagProblem(link *tour.Link) string {
 	return ""
 }
 
+// GrafanaProblem says what is wrong with the UID a `grafana` card names, or is
+// empty. The UID ends up in a request's path, so only the characters a UID
+// can have are allowed. A card with neither is an ordinary link.
+func GrafanaProblem(link *tour.Link) string {
+	switch {
+	case link.Alert != "" && link.Dashboard != "":
+		return "A grafana card is about an `alert` or a `dashboard`, not both"
+	case link.Alert != "" && !grafana.ValidUID(link.Alert):
+		return "`alert` must be an alert rule's UID: letters, digits, `-` and `_`"
+	case link.Dashboard != "" && !grafana.ValidUID(link.Dashboard):
+		return "`dashboard` must be a dashboard's UID: letters, digits, `-` and `_`"
+	}
+
+	return ""
+}
+
 // Fill expands the variables in a template that isn't a link, such as an
 // integration's `environment`. A variable with no value becomes nothing.
 func (v *Vars) Fill(template string, defined []tour.Var) string {
@@ -154,6 +174,20 @@ func (v *Vars) Expand(link *tour.Link, defined []tour.Var) Card {
 
 		// With no url of its own, the card links to the flag's page, which
 		// comes with its status.
+		if link.URL == "" {
+			return card
+		}
+	}
+
+	if link.Kind == tour.LinkKindGrafana && (link.Alert != "" || link.Dashboard != "") {
+		if card.Problem = GrafanaProblem(link); card.Problem != "" {
+			return card
+		}
+
+		card.Alert, card.Dashboard = link.Alert, link.Dashboard
+
+		// With no url of its own, the card links to the rule's or the
+		// dashboard's page, which comes with its status.
 		if link.URL == "" {
 			return card
 		}

@@ -22,7 +22,7 @@ Docent is a native desktop app (macOS only in v1) for walking guided tours of co
 
 - Learning mechanics such as quizzes, checkpoints or spaced repetition. Docent is a viewer.
 - Editing code, an LSP, or go-to-definition.
-- Embedded dashboards or live queries. The one exception is a feature flag's status, read through an integration the reader set up (see Integrations). Credentials never live in a tour or a config file.
+- Embedded dashboards, panels or live queries. A card may show a status that an integration the reader set up already holds (a feature flag's, an alert rule's, whether a dashboard exists; see Integrations), but Docent never runs a query or draws a panel. Credentials never live in a tour or a config file.
 - Author-supplied JavaScript or Svelte inside tours.
 - A hosted web version or a sharing service. Sharing is git.
 - Linux and Windows builds, and forges other than GitHub. Nothing in the design should preclude them later.
@@ -138,7 +138,7 @@ A tour is a CodeTour `.tour` JSON file with additive, flat fields; one file per 
 | `body` | path | A Markdown file, relative to the tour file, that Docent renders instead of `description`. `description` stays required and acts as the one-line summary CodeTour shows. |
 | `anchors` | Anchor\[\] | Extra code references shown as tabs: `{label, repo?, file, line?, selection?, pattern?}`. |
 | `mapFocus` | string\[\] | Map node and edge ids to highlight on this step. Edges are named in the map with Mermaid's own edge-id syntax (`api e1@--> queue`), so `e1` is the edge id. |
-| `links` | Link\[\] | Link cards: `{kind, title, url, description?}`. `kind` is one of `grafana`, `logs`, `traces`, `runbook`, `pr`, `issue`, `doc`, `url` or `flag`. A `flag` card names a feature flag instead of a URL: `{kind, title, flag, project?, url?, description?}` (see Integrations). |
+| `links` | Link\[\] | Link cards: `{kind, title, url, description?}`. `kind` is one of `grafana`, `logs`, `traces`, `runbook`, `pr`, `issue`, `doc`, `url` or `flag`. A `flag` card names a feature flag instead of a URL: `{kind, title, flag, project?, url?, description?}`. A `grafana` card may name an alert rule or a dashboard by UID, with or without a URL: `{kind, title, alert? \| dashboard?, url?, description?}` (see Integrations). |
 | `visual` | Visual | One structured visual (same schema as the `docent-*` fences) rendered above the narrative. |
 | `layout` | `split` \| `narrative` \| `code` | Pane-layout override. |
 | `transition` | `call` | Opt-in animation on arriving from the step before: that step's highlighted code calls the function this step highlights, and the function opens out of its call site. It only plays when the call is on screen. |
@@ -259,7 +259,7 @@ messages:
 
 ## Integrations
 
-An integration lets a card show a live fact about the thing it links to. There is one, LaunchDarkly, which shows what a feature flag is doing. It is off until the reader sets it up, and nothing in a tour can turn it on or point it somewhere else.
+An integration lets a card show a live fact about the thing it links to. There are two: LaunchDarkly, which shows what a feature flag is doing, and Grafana, which shows an alert rule's state or whether a dashboard still exists. Each is off until the reader sets it up, and nothing in a tour can turn one on or point it somewhere else. LaunchDarkly is described first; Grafana follows the same rules and is described after it.
 
 **What turns it on.** Having a token. There is no other switch: the token is filed under a name only Docent uses (see The token, below), so having one means the reader asked for this. A workspace file can't supply one. With no token, nothing reaches the network. `docent integrations` and `docent doctor` say whether it is on.
 
@@ -326,7 +326,47 @@ A team shares `project`, `environment` and `environments` through `docent.json`.
 
 **When it can't.** A flag card never fails a step. With no token and nothing configured under `integrations.launchdarkly`, it is an ordinary link card: the reader never asked for this, and a prompt on every flag card would be noise. With no token but something configured, the reader meant to set it up, so the card says how to store a token. A refused token, a rate limit, a missing `project` or `environment`, or no network gives **Status unavailable** with the reason. The CLI never asks at all: `docent validate` checks the shape of `flag` and `project` and stays offline, so its answers don't depend on a token or on LaunchDarkly being up.
 
-**More integrations later.** LaunchDarkly sits behind a small interface (`flags.Provider`: a project, a flag key and an environment in, a status out). A second flag service is a second implementation chosen by which block is configured. There is deliberately no generic "fetch this URL and read this field" integration: every integration is code in Docent that knows which host it talks to and what it sends.
+### Grafana
+
+A `grafana` link card is a templated URL. With the integration set up, a card that names an alert rule or a dashboard by UID also says what Grafana knows about it.
+
+```json
+{ "kind": "grafana", "title": "Update latency p99", "alert": "be4x9k2" }
+{ "kind": "grafana", "title": "Items dashboard", "dashboard": "abc123", "url": "{{grafana}}/d/abc123/items?var-env={{env}}" }
+```
+
+- An **alert** card shows the rule's state (firing, pending, recovering, normal, no data, error or paused), how long it has been active, how many instances are firing or pending, its summary, and its folder, group and labels.
+- A **dashboard** card shows that the dashboard exists, with its title and folder.
+- Either says **Not found** when Grafana has nothing with that UID that the token can see. That is drift: the tour points at something that has been deleted.
+- A card has an `alert` or a `dashboard`, not both, and `url` is optional once it has one. With no `url` the card links to the rule's or dashboard's own page.
+- A card with neither is the plain link it always was. That is how a tour points at anything else in Grafana, a metric in Metrics Drilldown included: Docent does not build those URLs, because their format is not a stable contract.
+
+**Not panels.** Docent does not run a panel's query or draw its result. That would be a live query, with many datasource and panel types to get right, and it stays a non-goal.
+
+**What a tour may say.** A UID, matching `[A-Za-z0-9_-]{1,40}`, checked before it goes into a request's path. Never a host, a query or a URL that a token is sent to.
+
+**Configuration.** One setting, and only in the user config:
+
+```json
+{ "integrations": { "grafana": { "host": "https://example.grafana.net" } } }
+```
+
+`DOCENT_GRAFANA_HOST` overrides it. There is no default, because every Grafana is the reader's own, and a `host` in a workspace `docent.json` is ignored for the same reason LaunchDarkly's is. The `{{grafana}}` link variable is a different thing: a workspace file may set it, so it is never where a token is sent. The host must be `https`.
+
+**The token.** A Grafana service account token, with the Viewer role, sent as `Authorization: Bearer`. It is found the way LaunchDarkly's is: `DOCENT_GRAFANA_TOKEN` first, then the credential store, where `docent integrations set grafana` puts it. Having one is what turns the integration on. Three things differ from LaunchDarkly, and the documentation says so:
+
+- A reader usually can't make their own. Service accounts are created by an organization admin, so a reader asks for one or a team shares a read-only one.
+- On Grafana Cloud it must be a service account token from the stack. A Cloud Access Policy token doesn't authorize the stack's HTTP API.
+- Grafana behind a single sign-on proxy is not supported: the proxy turns the request away before Grafana sees the token. The card says the host redirects elsewhere, or that the token was refused.
+
+**What Docent asks.** One request per card, when its step is shown, remembered for a minute and asked again on `⌘R`.
+
+- An alert: `GET /api/prometheus/grafana/api/v1/rules?rule_uid=<uid>`. Grafana 12.4 and later answer with that rule alone. An older one ignores the parameter and answers with every rule the token can see; Docent looks for the UID in whatever comes back, so both work, within the 8 MiB bound on any answer.
+- A dashboard: `GET /api/dashboards/uid/<uid>`. Grafana has marked this endpoint deprecated in favor of a newer API that differs by version and by deployment. It is used because it is the one that works across Grafana 11, 12 and 13; when it is removed this moves.
+
+**When it can't.** The same as a flag card. With no token and no host, a plain link card. With a host and no token, a note on how to store one. A refused token, a rate limit, a host that redirects, or no network gives **Status unavailable** with the reason. `docent validate` checks the shape of the UID and stays offline.
+
+**More integrations later.** Each integration is its own small provider interface (`flags.Provider`, `grafana.Provider`) over a shared client (`integration.Client`) that refuses redirects, bounds what it reads, and turns every failure into a reason a card can show. There is deliberately no generic "fetch this URL and read this field" integration: every integration is code in Docent that knows which host it talks to and what it sends.
 
 ## Architecture
 
@@ -346,7 +386,9 @@ The bindings layer is the trust boundary. The CLI skips it and calls the same se
 | `gitsrc` | `FileSource` | Read file bytes at a ref or from the working tree. Keep one long-lived `git cat-file --batch` process per repo rather than using go-git, for fidelity with partial clones and worktrees. |
 | `anchor` | `AnchorResolver` | Turn `line`, `selection` and `pattern` into concrete ranges plus a drift status. |
 | `links` | `Expander` | Expand `{{var}}` templates and enforce the allowed schemes. |
-| `flags` | `Provider` | Read a feature flag's status from a configured integration. The only package that makes an HTTP request. |
+| `integration` | `Client` | The one place an HTTP request is made: no redirects, a bounded answer, a short timeout, and a reason for every failure. |
+| `flags` | `Provider` | Read a feature flag's status from LaunchDarkly. |
+| `grafana` | `Provider` | Read an alert rule's state, or whether a dashboard exists, from the reader's Grafana. |
 | `secrets` | `Store` | Get, set and delete an integration's token in the operating system's credential store. |
 | `editor` | `Launcher` | Run the open-in-editor template with arguments as an argv list, never through a shell. |
 | `app` | (Wails services) | A thin binding layer. It validates every argument coming from the frontend, even though the frontend validated it too. |
@@ -516,7 +558,9 @@ Decided on Nov 25, 2026:
 | Where does an integration's token live? | The environment variable first, then the operating system's credential store (the Keychain on macOS), behind `secrets.Store` so Linux and Windows can be added. Never a config file. |
 | Who stores the token? | The CLI (`docent integrations set`). The app only reads it, so "the app never writes config" stands unchanged. |
 | Is a lookup confirmed each time? | No. Setting up the integration is the consent; a flag is read when its step is shown. |
-| How general are integrations? | One provider interface with LaunchDarkly as the only implementation. No generic fetch-a-URL integration. |
+| How general are integrations? | One provider interface per integration (LaunchDarkly, Grafana) over a shared client. No generic fetch-a-URL integration. |
+| Does a Grafana card show a panel? | No. It shows an alert rule's state or that a dashboard exists: a status Grafana already holds. Running a panel's query stays a non-goal. |
+| Does Docent build links into Grafana's apps, such as Metrics Drilldown? | No. A plain `grafana` card with a URL does that. Those URL formats aren't a stable contract, so they stay in the tour, where the author can see and fix them. |
 | What does a flag card show? | How the flag decides in one environment, in evaluation order, with what each rule serves. Chosen over a status badge (too little: "on" alone misleads) and a grid of every environment (no room for JSON values, segments or rules, and no good with many environments). |
 | How does it ship? | It began behind an `integrations` experiment. That is gone: having a token is what turns an integration on, and the `flag` card format and the `integrations` keys are now promised. |
 | What does a flag card show with no token? | A plain link card if nothing is configured for the integration. A note on how to store a token if something is. No request either way. |

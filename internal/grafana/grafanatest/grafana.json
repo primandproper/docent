@@ -1,0 +1,91 @@
+{
+  "groups": [
+    {
+      "name": "items",
+      "file": "Catalog",
+      "folderUid": "cat1",
+      "rules": [
+        {
+          "uid": "be4x9k2firing",
+          "name": "Update latency p99 is high",
+          "state": "firing",
+          "health": "ok",
+          "activeAt": "2026-11-30T08:15:00Z",
+          "lastEvaluation": "2026-11-30T09:00:00.123456789Z",
+          "labels": { "team": "catalog", "severity": "page" },
+          "annotations": { "summary": "p99 update latency is over 800ms" },
+          "alerts": [
+            { "state": "Alerting", "activeAt": "2026-11-30T08:15:00Z" },
+            { "state": "Alerting", "activeAt": "2026-11-30T08:40:00Z" },
+            { "state": "Pending", "activeAt": "2026-11-30T08:58:00Z" },
+            { "state": "Normal", "activeAt": "0001-01-01T00:00:00Z" }
+          ]
+        },
+        {
+          "uid": "ce5y0l3pending",
+          "name": "Cache hit rate is falling",
+          "state": "pending",
+          "health": "ok",
+          "activeAt": "2026-11-30T08:58:00Z",
+          "lastEvaluation": "2026-11-30T09:00:00Z",
+          "labels": { "team": "catalog" },
+          "annotations": { "description": "Hit rate under 80% for five minutes" },
+          "alerts": [{ "state": "Pending", "activeAt": "2026-11-30T08:58:00Z" }]
+        }
+      ]
+    },
+    {
+      "name": "worker",
+      "file": "Pipelines",
+      "folderUid": "pipe1",
+      "rules": [
+        {
+          "uid": "df6z1m4normal",
+          "name": "Invalidation backlog",
+          "state": "inactive",
+          "health": "ok",
+          "activeAt": "0001-01-01T00:00:00Z",
+          "lastEvaluation": "2026-11-30T09:00:00Z",
+          "labels": {},
+          "annotations": {},
+          "alerts": [{ "state": "Normal", "activeAt": "0001-01-01T00:00:00Z" }]
+        },
+        {
+          "uid": "eg7a2n5nodata",
+          "name": "Worker heartbeat",
+          "state": "inactive",
+          "health": "nodata",
+          "lastEvaluation": "2026-11-30T09:00:00Z",
+          "alerts": [{ "state": "NoData" }]
+        },
+        {
+          "uid": "fh8b3o6error",
+          "name": "Queue depth",
+          "state": "inactive",
+          "health": "error",
+          "lastError": "failed to query data: datasource not found",
+          "lastEvaluation": "2026-11-30T09:00:00Z",
+          "alerts": [{ "state": "Error" }]
+        },
+        {
+          "uid": "gi9c4p7paused",
+          "name": "Nightly rebuild",
+          "state": "inactive",
+          "health": "ok",
+          "isPaused": true,
+          "alerts": [{ "state": "Normal (Paused)" }]
+        }
+      ]
+    }
+  ],
+  "dashboards": {
+    "abc123": {
+      "meta": { "url": "/d/abc123/items", "folderTitle": "Catalog", "folderUid": "cat1" },
+      "dashboard": { "uid": "abc123", "title": "Items" }
+    },
+    "loose456": {
+      "meta": { "url": "//elsewhere.example.com/d/loose456", "folderTitle": "General" },
+      "dashboard": { "uid": "loose456", "title": "Scratch" }
+    }
+  }
+}

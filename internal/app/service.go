@@ -22,6 +22,7 @@ import (
 	"github.com/primandproper/docent/internal/editor"
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/gitsrc"
+	"github.com/primandproper/docent/internal/grafana"
 	"github.com/primandproper/docent/internal/library"
 	"github.com/primandproper/docent/internal/links"
 	"github.com/primandproper/docent/internal/orderedjson"
@@ -155,6 +156,10 @@ type (
 		// or by configuring it, so this tour's flag cards have something to
 		// say. When it isn't, they are plain link cards.
 		FlagStatus bool `json:"flagStatus"`
+		// GrafanaStatus is the same for Grafana: set when the reader gave it
+		// a token or a host, so a grafana card that names an alert or a
+		// dashboard has something to say.
+		GrafanaStatus bool `json:"grafanaStatus"`
 	}
 
 	// ReviewState is what stands between the reader and marking a tour
@@ -540,7 +545,7 @@ func (s *Service) OpenTour(ctx context.Context, path string) (*TourView, error) 
 	view := &TourView{
 		Tour: t, Diagnostics: diags, Steps: make([]StepSummary, len(t.Steps)), Vars: s.vars(t),
 		Repos: make([]walk.RepoState, 0, len(t.Repos)), WorkingTree: workingTree,
-		FlagStatus: flagCards(ctx, s.svc(path)),
+		FlagStatus: flagCards(ctx, s.svc(path)), GrafanaStatus: grafanaCards(ctx, s.svc(path)),
 	}
 
 	if m := s.svc(path).Walker.Map(ctx, t); m != nil {
@@ -1077,6 +1082,55 @@ func (s *Service) FlagStatus(ctx context.Context, path, flag, project string, fr
 	request.Fresh = fresh
 
 	return svc.Flags.Status(ctx, request), nil
+}
+
+// GrafanaStatus reads what a `grafana` link card is about: an alert rule's
+// state, or whether a dashboard still exists. The frontend hands over which
+// of the two and its UID, and nothing else: where the request goes and what
+// it carries come from the reader's own configuration, never from the tour.
+// Not knowing is an answer (a state), not an error.
+func (s *Service) GrafanaStatus(ctx context.Context, path, kind, uid string, fresh bool) (grafana.Status, error) {
+	ctx, span := s.tracer.StartSpan(ctx)
+	defer span.End()
+
+	logger := s.logger.WithValues(map[string]any{tourKey: path, "kind": kind, "uid": uid})
+
+	s.mu.Lock()
+	_, ok := s.open[path]
+	s.mu.Unlock()
+
+	if !ok {
+		return grafana.Status{}, observability.PrepareAndLogError(fmt.Errorf("%q is not open: %w", path, ErrUnknownTour), logger, span, "reading grafana status")
+	}
+
+	svc := s.svc(path)
+
+	// Having a token is what turns the integration on. Without one nothing
+	// is asked: the card says how to give it one if a host was configured,
+	// and is a plain link if nobody set anything up. A store that can't be
+	// read is the provider's to report.
+	if token, _, err := svc.GrafanaToken(ctx); err == nil && token == "" {
+		if svc.GrafanaHost() == "" {
+			return grafana.Empty(kind, grafana.StateDisabled, ""), nil
+		}
+
+		return grafana.NoToken(kind), nil
+	}
+
+	return svc.Grafana.Status(ctx, &grafana.Request{Kind: kind, UID: uid, Fresh: fresh}), nil
+}
+
+// grafanaCards reports whether a folder's grafana cards have anything to say
+// beyond their link: the reader gave Grafana a token, or a host and has yet
+// to. A credential store that can't be read counts, so the card can say so.
+func grafanaCards(ctx context.Context, svc *core.Core) bool {
+	if svc.GrafanaHost() != "" {
+		return true
+	}
+
+	token, _, err := svc.GrafanaToken(ctx)
+
+	return err != nil || token != ""
 }
 
 // flagCards reports whether a folder's flag cards have anything to say: the

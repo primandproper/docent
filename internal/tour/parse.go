@@ -190,6 +190,8 @@ func decodeStepExtensions(step *Step, raw *orderedjson.Value) {
 			Description: str(l, "description"),
 			Flag:        str(l, "flag"),
 			Project:     str(l, "project"),
+			Alert:       str(l, "alert"),
+			Dashboard:   str(l, "dashboard"),
 		})
 	}
 

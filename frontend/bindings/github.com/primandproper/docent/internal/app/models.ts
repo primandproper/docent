@@ -298,6 +298,13 @@ export interface TourView {
      * say. When it isn't, they are plain link cards.
      */
     "flagStatus": boolean;
+
+    /**
+     * GrafanaStatus is the same for Grafana: set when the reader gave it
+     * a token or a host, so a grafana card that names an alert or a
+     * dashboard has something to say.
+     */
+    "grafanaStatus": boolean;
 }
 
 /**

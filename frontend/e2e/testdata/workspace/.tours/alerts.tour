@@ -1,0 +1,58 @@
+{
+  "docent": 1,
+  "title": "Alerts that watch the API",
+  "description": "The alert rules and dashboards the code is watched by, with what each is doing right now.",
+  "steps": [
+    {
+      "id": "firing",
+      "title": "An alert that is firing",
+      "file": "api/internal/http/items.go",
+      "pattern": "^func \\(h \\*Handler\\) UpdateItem",
+      "line": 26,
+      "description": "Every update is timed, and the p99 has an alert on it.",
+      "links": [
+        { "kind": "grafana", "title": "Update latency p99", "alert": "be4x9k2firing", "description": "Pages the catalog team." },
+        { "kind": "grafana", "title": "Items dashboard", "dashboard": "abc123", "url": "{{grafana}}/d/abc123/items?var-env=prod" },
+        { "kind": "grafana", "title": "Explore the metric", "url": "{{grafana}}/a/grafana-metricsdrilldown-app/drilldown?metric=http_request_duration_seconds" }
+      ]
+    },
+    {
+      "id": "quiet",
+      "title": "Quiet, and nearly not",
+      "file": "api/internal/http/list.go",
+      "pattern": "^func \\(h \\*Handler\\) ListItems",
+      "line": 9,
+      "description": "One rule is fine. One is on its way to firing.",
+      "links": [
+        { "kind": "grafana", "title": "Invalidation backlog", "alert": "df6z1m4normal" },
+        { "kind": "grafana", "title": "Cache hit rate", "alert": "ce5y0l3pending" }
+      ]
+    },
+    {
+      "id": "cannot-say",
+      "title": "Rules that can't say",
+      "file": "api/internal/http/items.go",
+      "pattern": "^func \\(h \\*Handler\\) GetItem",
+      "line": 15,
+      "description": "No data, an error, and a rule someone paused. None of them is fine, and none is firing.",
+      "links": [
+        { "kind": "grafana", "title": "Worker heartbeat", "alert": "eg7a2n5nodata" },
+        { "kind": "grafana", "title": "Queue depth", "alert": "fh8b3o6error" },
+        { "kind": "grafana", "title": "Nightly rebuild", "alert": "gi9c4p7paused" }
+      ]
+    },
+    {
+      "id": "gone",
+      "title": "Things that have gone",
+      "file": "api/internal/http/items.go",
+      "pattern": "^func \\(h \\*Handler\\) GetItem",
+      "line": 15,
+      "description": "A rule that was deleted, a dashboard that was too, and one Grafana won't answer about. None stops the step.",
+      "links": [
+        { "kind": "grafana", "title": "Old latency rule", "alert": "nosuchrule" },
+        { "kind": "grafana", "title": "Old dashboard", "dashboard": "gone999" },
+        { "kind": "grafana", "title": "Throttled rule", "alert": "hj0d5q8limited" }
+      ]
+    }
+  ]
+}

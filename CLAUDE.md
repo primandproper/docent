@@ -33,10 +33,13 @@ product design and the source of truth for what gets built; milestones M0 to M6 
   writes. The CLI never reads it, except `docent doctor` to print it.
 - `internal/links`: expands `{{var}}` link templates and refuses anything that isn't http(s). A `flag` card's keys
   are checked here.
+- `internal/integration`: `Client`, what every integration asks its service through, and the only place an HTTP
+  request is made. It is built on primitives-go's `httpclient`, with redirects refused, what is read of an answer
+  bounded, and every failure turned into a reason a card can show. `Origin` checks a configured host.
 - `internal/flags`: `Provider` reads a feature flag's status for a `flag` link card; `launchdarkly.go` is the one
-  implementation, and the only place an HTTP request is made. It is built on primitives-go's `httpclient`, with
-  redirects refused and what is read of an answer bounded. `flagstest` is a stand-in LaunchDarkly server for tests
-  and for the browser-test fixture.
+  implementation. `flagstest` is a stand-in LaunchDarkly server for tests and for the browser-test fixture.
+- `internal/grafana`: `Provider` reads an alert rule's state, or whether a dashboard exists, for a `grafana` link card
+  that names one by UID. `grafanatest` is its stand-in server.
 - `internal/secrets`: `Store`, the operating system's credential store, where an integration's token lives. The
   store is primitives-go's `secrets/keyring`; `Resolve` (environment, then store) and the `Memory` fake are ours.
 - `internal/editor`: `Launcher`, open-in-editor with detection and fallback. Commands come from built-in presets or
@@ -111,13 +114,16 @@ make test_e2e ARGS=--ui # browser tests only
   production bundle ships a strict CSP (`frontend/vite.config.ts`).
 - An integration is the one thing that reaches the network besides git, and a tour never chooses where it goes. The
   host and the token come only from the user config, the environment or the credential store: never from a tour or
-  `docent.json`. A tour supplies keys, and `flags.ValidKey` checks every key before it goes into a URL. The token is
-  never logged, written to a file, or returned to the frontend. Only the CLI stores it (`docent integrations set`).
+  `docent.json`. A tour supplies keys or UIDs, and `flags.ValidKey` or `grafana.ValidUID` checks each before it goes
+  into a URL. The token is never logged, written to a file, or returned to the frontend. Only the CLI stores it
+  (`docent integrations set`).
 - Having a token is what turns an integration on; there is no other switch. With no token nothing is asked: a `flag`
   card says how to store one if `integrations.launchdarkly` is configured, and is a plain link card if nothing is
   (`TourView.FlagStatus` tells the frontend which). `Service.FlagStatus` is what decides, before the provider is asked.
-- Tests never touch the real Keychain or the real LaunchDarkly: pass `secrets.Memory`, `Getenv` and `flags.Memory`
-  (or a `flagstest` server) through `core.Options` or `cli.Options`.
+  Grafana is the same, with `integrations.grafana.host` as what counts as configured (`TourView.GrafanaStatus`,
+  `Service.GrafanaStatus`).
+- Tests never touch the real Keychain, LaunchDarkly or Grafana: pass `secrets.Memory`, `Getenv`, and `flags.Memory`
+  or `grafana.Memory` (or a `flagstest` or `grafanatest` server) through `core.Options` or `cli.Options`.
 - Each package's concrete type takes a logger and tracer provider and names itself with an `o11yName` const. Nil is
   fine for both (tests pass nil).
 - Prefer a primitives-go package to a copy of one: the HTTP client, cache, clock, logger, credential store and

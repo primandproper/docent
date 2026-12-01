@@ -40,6 +40,17 @@ type (
 	Integrations struct {
 		_            struct{}     `json:"-"`
 		LaunchDarkly LaunchDarkly `json:"launchdarkly"`
+		Grafana      Grafana      `json:"grafana"`
+	}
+
+	// Grafana says where a `grafana` card's alert or dashboard is read from.
+	// There is no token here: that lives in the environment or the
+	// credential store.
+	Grafana struct {
+		_ struct{} `json:"-"`
+		// Host is where requests go. Only the user config's is honored, and
+		// there is no default: every reader's Grafana is their own.
+		Host string `json:"host"`
 	}
 
 	// LaunchDarkly says which flags a `flag` card reads. There is no token
@@ -340,6 +351,13 @@ func (c *Config) LaunchDarkly() LaunchDarkly {
 	}
 
 	return out
+}
+
+// Grafana is the integration as configured. Where it is read from is only
+// ever the user's to say: a workspace file arrives with a cloned repo, and a
+// host from one could collect the reader's token.
+func (c *Config) Grafana() Grafana {
+	return Grafana{Host: c.User.Integrations.Grafana.Host}
 }
 
 // Configured reports whether anything at all is set for LaunchDarkly: the

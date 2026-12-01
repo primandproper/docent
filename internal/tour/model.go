@@ -14,8 +14,12 @@ const FormatVersion = 1
 // LinkKindFlag is the kind of card that names a feature flag instead of a URL.
 const LinkKindFlag = "flag"
 
+// LinkKindGrafana is the kind of card that can name an alert rule or a
+// dashboard instead of, or as well as, a URL.
+const LinkKindGrafana = "grafana"
+
 // LinkKinds are the kinds of link card.
-var LinkKinds = []string{"grafana", "logs", "traces", "runbook", "pr", "issue", "doc", "url", LinkKindFlag}
+var LinkKinds = []string{LinkKindGrafana, "logs", "traces", "runbook", "pr", "issue", "doc", "url", LinkKindFlag}
 
 type (
 	// Tour is a parsed tour file. Fields from Docent's extensions are only
@@ -125,6 +129,10 @@ type (
 		// Project is the integration's project the flag is in, when it isn't
 		// the configured one.
 		Project string `json:"project"`
+		// Alert is the UID of the Grafana alert rule a `grafana` card is about.
+		Alert string `json:"alert"`
+		// Dashboard is the UID of the Grafana dashboard a `grafana` card is about.
+		Dashboard string `json:"dashboard"`
 	}
 
 	// Step is one stop on a tour.

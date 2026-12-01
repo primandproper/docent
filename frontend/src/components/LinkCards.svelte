@@ -4,6 +4,7 @@
   import { parseInternal } from '../lib/internal';
   import { session } from '../lib/session.svelte';
   import FlagCard from './FlagCard.svelte';
+  import GrafanaCard from './GrafanaCard.svelte';
 
   let { cards }: { cards: Card[] } = $props();
 
@@ -22,6 +23,8 @@
       <li>
         {#if card.flag && session.view?.flagStatus}
           <FlagCard {card} />
+        {:else if (card.alert || card.dashboard) && session.view?.grafanaStatus}
+          <GrafanaCard {card} />
         {:else}
           <!-- A card always shows where it goes before anyone clicks it. -->
           <button
@@ -33,9 +36,9 @@
             <span class="kind">{card.kind}</span>
             <span class="title">{card.title}</span>
             {#if card.description}<span class="about">{card.description}</span>{/if}
-            <!-- A flag card with nowhere to go still says which flag it means. -->
+            <!-- A card with nowhere to go still says which flag, alert or dashboard it means. -->
             <span class="where" class:plain={!card.problem}
-              >{card.problem || card.host || card.flag || 'In this workspace'}</span
+              >{card.problem || card.host || card.flag || card.alert || card.dashboard || 'In this workspace'}</span
             >
           </button>
         {/if}

@@ -193,3 +193,50 @@ func TestVars_Fill(T *testing.T) {
 		test.Eq(t, "staging", NewVars(&workspace.Config{}, nil).Fill("{{env}}", []tour.Var{{Name: "env", Default: "staging"}}))
 	})
 }
+
+func TestVars_Expand_grafanaCards(T *testing.T) {
+	T.Parallel()
+
+	v := NewVars(&workspace.Config{}, nil)
+
+	T.Run("a grafana card that names an alert or a dashboard needs no url, and carries the UID", func(t *testing.T) {
+		t.Parallel()
+
+		card := v.Expand(&tour.Link{Kind: tour.LinkKindGrafana, Title: "Latency", Alert: "be4x9k2"}, nil)
+		test.Eq(t, "", card.Problem)
+		test.Eq(t, "be4x9k2", card.Alert)
+		test.Eq(t, "", card.URL)
+
+		card = v.Expand(&tour.Link{Kind: tour.LinkKindGrafana, Title: "Items", Dashboard: "abc123", URL: "https://grafana.example.com/d/abc123/items"}, nil)
+		test.Eq(t, "", card.Problem)
+		test.Eq(t, "abc123", card.Dashboard)
+		test.Eq(t, "grafana.example.com", card.Host)
+	})
+
+	T.Run("a UID that isn't one, or both at once, is a problem and is not carried", func(t *testing.T) {
+		t.Parallel()
+
+		for _, link := range []tour.Link{
+			{Kind: tour.LinkKindGrafana, Title: "t", Alert: "../admin"},
+			{Kind: tour.LinkKindGrafana, Title: "t", Dashboard: "a b"},
+			{Kind: tour.LinkKindGrafana, Title: "t", Alert: "be4x9k2", Dashboard: "abc123"},
+		} {
+			card := v.Expand(&link, nil)
+			test.NotEq(t, "", card.Problem, test.Sprint(link))
+			test.Eq(t, "", card.Alert+card.Dashboard, test.Sprint(link))
+		}
+	})
+
+	T.Run("a grafana card with neither is the plain link it always was, and other kinds ignore the keys", func(t *testing.T) {
+		t.Parallel()
+
+		card := v.Expand(&tour.Link{Kind: tour.LinkKindGrafana, Title: "t", URL: "https://grafana.example.com/d/x"}, nil)
+		test.Eq(t, "", card.Problem)
+		test.Eq(t, "", card.Alert+card.Dashboard)
+
+		test.NotEq(t, "", v.Expand(&tour.Link{Kind: tour.LinkKindGrafana, Title: "t"}, nil).Problem)
+
+		card = v.Expand(&tour.Link{Kind: "doc", Title: "t", URL: "https://example.com", Alert: "be4x9k2"}, nil)
+		test.Eq(t, "", card.Alert)
+	})
+}

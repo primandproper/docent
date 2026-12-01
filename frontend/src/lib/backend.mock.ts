@@ -2,6 +2,7 @@
 // cmd/tools/fixture writes by running the real Go service over a workspace.
 import { isExternalURL } from './api';
 import type { Status as FlagStatus } from './flags';
+import type { Status as GrafanaStatus } from './grafana';
 import type {
   Api,
   Card,
@@ -32,6 +33,8 @@ interface Fixture {
   reviewProblems: Record<string, string>;
   /** Each flag card's status, by tour path (or "path|name=value" for a picked variable) and then "flag|project". */
   flags: Record<string, Record<string, FlagStatus>>;
+  /** What Grafana said about each grafana card's alert or dashboard, by tour path and then "kind|uid". */
+  grafana: Record<string, Record<string, GrafanaStatus>>;
 }
 
 declare global {
@@ -43,6 +46,8 @@ declare global {
     gitActions: string[];
     /** The flags whose status was asked for, in order. */
     flagsAsked: string[];
+    /** The alerts and dashboards Grafana was asked about, in order, as "kind uid". */
+    grafanaAsked: string[];
     /** The recorded answers. Tests edit this, then call docentChanged, to stand in for a file changing. */
     docentFixture?: Fixture;
     docentChanged: () => void;
@@ -61,6 +66,7 @@ window.openedInEditor = [];
 window.copied = [];
 window.gitActions = [];
 window.flagsAsked = [];
+window.grafanaAsked = [];
 window.reviewed = [];
 
 const listeners = new Set<() => void>();
@@ -229,6 +235,14 @@ export const backend: Api = {
     const status = (await fixture()).flags[pick ? `${path}|${pick}` : path]?.[`${flag}|${project}`];
     if (!status) {
       throw new Error(`flag ${flag} was not recorded in the fixture`);
+    }
+    return status;
+  },
+  grafanaStatus: async (path, kind, uid, fresh) => {
+    window.grafanaAsked.push(`${kind} ${uid}${fresh ? ' (fresh)' : ''}`);
+    const status = (await fixture()).grafana[path]?.[`${kind}|${uid}`];
+    if (!status) {
+      throw new Error(`${kind} ${uid} was not recorded in the fixture`);
     }
     return status;
   },

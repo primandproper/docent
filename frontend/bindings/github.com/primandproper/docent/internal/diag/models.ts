@@ -187,6 +187,12 @@ export enum Code {
      * `project` has characters a key can't have.
      */
     CodeFlagKeyInvalid = "flag-key-invalid",
+
+    /**
+     * CodeGrafanaUIDInvalid: a `grafana` link card's `alert` or `dashboard`
+     * has characters a UID can't have, or the card names both.
+     */
+    CodeGrafanaUIDInvalid = "grafana-uid-invalid",
 };
 
 /**

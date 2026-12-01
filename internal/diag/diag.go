@@ -95,6 +95,9 @@ const (
 	// CodeFlagKeyInvalid: a `flag` link card has no `flag`, or its `flag` or
 	// `project` has characters a key can't have.
 	CodeFlagKeyInvalid Code = "flag-key-invalid"
+	// CodeGrafanaUIDInvalid: a `grafana` link card's `alert` or `dashboard`
+	// has characters a UID can't have, or the card names both.
+	CodeGrafanaUIDInvalid Code = "grafana-uid-invalid"
 )
 
 type (

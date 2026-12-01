@@ -10,6 +10,7 @@ import (
 
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/gitsrc"
+	"github.com/primandproper/docent/internal/grafana"
 	"github.com/primandproper/docent/internal/links"
 	"github.com/primandproper/docent/internal/secrets"
 	"github.com/primandproper/docent/internal/tour"
@@ -39,6 +40,8 @@ type (
 		Secrets secrets.Store
 		// Flags overrides the provider flag cards read from. Tests set it.
 		Flags flags.Provider
+		// Grafana overrides the provider grafana cards read from. Tests set it.
+		Grafana grafana.Provider
 		// Getenv overrides os.Getenv. Tests set it.
 		Getenv func(string) string
 		// UserConfigPath overrides ~/.config/docent/config.json. Tests set it.
@@ -61,6 +64,9 @@ type (
 		// Flags reads feature flags for flag cards. Without a token it asks
 		// nothing, so nothing reaches the network.
 		Flags flags.Provider
+		// Grafana reads alert rules and dashboards for grafana cards. Without
+		// a token it asks nothing.
+		Grafana grafana.Provider
 		// Getenv reads the environment.
 		Getenv func(string) string
 	}
@@ -135,6 +141,21 @@ func New(opts *Options) (*Core, error) {
 		}
 	}
 
+	if c.Grafana = opts.Grafana; c.Grafana == nil {
+		c.Grafana, err = grafana.New(&grafana.Config{
+			Host:           c.GrafanaHost,
+			Logger:         opts.Logger,
+			TracerProvider: opts.TracerProvider,
+			Token: func(ctx context.Context) (string, error) {
+				token, _, tokenErr := c.GrafanaToken(ctx)
+				return token, tokenErr
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	c.Walker = walk.NewWalker(&walk.Dependencies{
 		Source:         c.Source,
 		Git:            c.Git,
@@ -190,6 +211,29 @@ func (c *Core) LaunchDarklyHost() string {
 // found. Both are empty when there is none.
 func (c *Core) LaunchDarklyToken(ctx context.Context) (token, source string, err error) {
 	return secrets.Resolve(ctx, c.Secrets, c.Getenv, flags.LaunchDarklyTokenEnvVar, flags.LaunchDarkly)
+}
+
+// GrafanaHost is where Grafana is asked: the environment's host, then the
+// user config's. There is no default, and it is never a workspace file's or
+// a tour's.
+func (c *Core) GrafanaHost() string {
+	if c.Getenv != nil {
+		if host := c.Getenv(grafana.HostEnvVar); host != "" {
+			return host
+		}
+	}
+
+	if c.Config == nil {
+		return ""
+	}
+
+	return c.Config.Grafana().Host
+}
+
+// GrafanaToken finds the Grafana token and says where it was found. Both are
+// empty when there is none.
+func (c *Core) GrafanaToken(ctx context.Context) (token, source string, err error) {
+	return secrets.Resolve(ctx, c.Secrets, c.Getenv, grafana.TokenEnvVar, grafana.Name)
 }
 
 // Close stops the helper processes the services started.

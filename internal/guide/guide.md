@@ -103,7 +103,7 @@ Run `docent schema` for the full JSON Schema.
 | `selection` | `{ "start": { "line", "character" }, "end": { "line", "character" } }` to highlight a range of lines instead of one. With a `pattern`, it moves with the match. |
 | `directory` | Show a folder's listing and README instead of a file. |
 | `uri` | Show a single web link instead of code. |
-| `links` | Link cards: `{ "kind", "title", "url", "description"? }`. A `flag` card takes a `flag` in place of the `url`: see Links. |
+| `links` | Link cards: `{ "kind", "title", "url", "description"? }`. A `flag` card takes a `flag` in place of the `url`, and a `grafana` card may take an `alert` or a `dashboard`: see Links. |
 | `mapFocus` | Ids of the map nodes and edges this step is about. Give every step that touches a system one. |
 | `visual` | One animated visual, shown above the narrative. See below. |
 | `transition` | `"call"` when the step before highlights code that calls the function this step highlights. Moving between the two then animates: the function opens out of its call site. See below. |
@@ -268,6 +268,39 @@ A reader turns flag status on by storing a token with `docent integrations set l
 whole switch. They name the project and environment under `integrations.launchdarkly` in `docent.json` or their own
 config. With that configured and no token yet, the card says how to store one. `docent doctor` shows what is missing.
 
+### Grafana alerts and dashboards
+
+Wherever the narrative leans on an alert or a dashboard, name it by its UID on a `grafana` card:
+
+```json
+{ "kind": "grafana", "title": "Update latency p99", "alert": "be4x9k2" }
+{ "kind": "grafana", "title": "Items dashboard", "dashboard": "abc123", "url": "{{grafana}}/d/abc123/items?var-env={{env}}" }
+```
+
+- `alert` is an alert rule's UID: the last part of the rule's URL, `/alerting/grafana/<uid>/view`. `dashboard` is a
+  dashboard's UID: the part after `/d/` in its URL. A UID is letters, digits, `-` and `_`; anything else is the error
+  `grafana-uid-invalid`. A card has one or the other, never both.
+- `url` is optional once the card has an `alert` or a `dashboard`. Leave it out and the card links to the rule's or
+  the dashboard's own page. Give one when the link should carry variables or a time range.
+- Never write a Grafana host or a token into a tour. Where Grafana is asked is the reader's own configuration.
+
+For a reader who has set Grafana up, an alert card shows the rule's state now (firing, pending, normal, no data, error
+or paused), how long it has been firing, and its folder, group and labels. A dashboard card says the dashboard is
+still there, with its title and folder. Either says so when the thing has been deleted, which is how a reader learns
+the tour has drifted. For everyone else it is an ordinary card. `docent validate` checks only the shape of the UID and
+never asks Grafana.
+
+Don't describe an alert's current state in the narrative ("this is firing"): the card says it live. Say what the alert
+watches and why it matters to this code.
+
+A `grafana` card with only a `url` is a plain link, and is the way to point at anything else in Grafana. To send the
+reader to one metric in Metrics Drilldown, link to it:
+`{{grafana}}/a/grafana-metricsdrilldown-app/drilldown?metric=http_request_duration_seconds`.
+
+A reader turns this on by storing a service account token with `docent integrations set grafana` and setting
+`integrations.grafana.host` in their own config (`~/.config/docent/config.json`). `docent doctor` shows what is
+missing.
+
 ## Body files
 
 A body is plain Markdown (CommonMark with tables). Raw HTML is shown as text, and images that aren't embedded are not
@@ -313,6 +346,7 @@ a step anchors into. For each listed tour:
 | `link-var-unresolved` | Declare the variable in `vars` with a default, or tell the person which value to configure. |
 | `link-scheme` | Not an http(s) URL. |
 | `flag-key-invalid` | A `flag` card has no `flag`, or its `flag` or `project` isn't a key. Use the key the code uses. |
+| `grafana-uid-invalid` | A `grafana` card's `alert` or `dashboard` isn't a UID, or the card has both. Copy the UID from the URL in Grafana. |
 | `map-missing` | The `map` file path is wrong (it is relative to the tour file), or it isn't a flowchart. |
 | `map-focus-unknown` | A `mapFocus` id isn't a node, or an edge named with `id@`, in the map. |
 | `visual-invalid` | A visual doesn't match its schema or refers to an id it doesn't declare. The message says where. |

@@ -15,6 +15,7 @@ import (
 	"github.com/primandproper/docent/internal/anchor"
 	"github.com/primandproper/docent/internal/diag"
 	"github.com/primandproper/docent/internal/flags"
+	"github.com/primandproper/docent/internal/grafana"
 	"github.com/primandproper/docent/internal/links"
 	"github.com/primandproper/docent/internal/tour"
 	"github.com/primandproper/docent/internal/visual"
@@ -295,6 +296,26 @@ func narrativeDiagnostics(t *tour.Tour, index int, step *walk.Step) []diag.Diagn
 			continue
 		}
 
+		// So is the UID a grafana card names.
+		if raw := t.Steps[index].Links; i < len(raw) && raw[i].Kind == tour.LinkKindGrafana && links.GrafanaProblem(&raw[i]) != "" {
+			pointer := "alert"
+			if raw[i].Alert == "" || (grafana.ValidUID(raw[i].Alert) && raw[i].Dashboard != "") {
+				pointer = "dashboard"
+			}
+
+			out = append(out, diag.Diagnostic{
+				File:     t.Path,
+				Pointer:  diag.Pointer("steps", index, "links", i, pointer),
+				Step:     t.StepLabel(index),
+				Severity: diag.SeverityError,
+				Code:     diag.CodeGrafanaUIDInvalid,
+				Message:  fmt.Sprintf("link %q: %s", card.Title, strings.ToLower(card.Problem[:1])+card.Problem[1:]),
+				Hint:     "Use the UID from the rule's or dashboard's URL in Grafana, such as the `abc123` in `/d/abc123/items`.",
+			})
+
+			continue
+		}
+
 		d := diag.Diagnostic{
 			File:     t.Path,
 			Pointer:  diag.Pointer("steps", index, "links", i, "url"),
@@ -445,6 +466,11 @@ func fencedLinks(f *visual.Fence) []string {
 			if problem := links.FlagProblem(link); problem != "" {
 				problems = append(problems, fmt.Sprintf("link %q: %s", link.Title, strings.ToLower(problem[:1])+problem[1:]))
 			}
+		case link.Kind == tour.LinkKindGrafana && link.Title != "" && (link.Alert != "" || link.Dashboard != ""):
+			// A grafana card that names an alert or a dashboard needs no url.
+			if problem := links.GrafanaProblem(link); problem != "" {
+				problems = append(problems, fmt.Sprintf("link %q: %s", link.Title, strings.ToLower(problem[:1])+problem[1:]))
+			}
 		case link.Title == "" || link.URL == "":
 			problems = append(problems, fmt.Sprintf("link %d needs a `title` and a `url`", i+1))
 		case !slices.Contains(tour.LinkKinds, link.Kind):
@@ -481,7 +507,7 @@ func FencedLinks(body string) ([]tour.Link, error) {
 			return s
 		}
 
-		out = append(out, tour.Link{Kind: field("kind"), Title: field("title"), URL: field("url"), Description: field("description"), Flag: field("flag"), Project: field("project")})
+		out = append(out, tour.Link{Kind: field("kind"), Title: field("title"), URL: field("url"), Description: field("description"), Flag: field("flag"), Project: field("project"), Alert: field("alert"), Dashboard: field("dashboard")})
 	}
 
 	return out, nil

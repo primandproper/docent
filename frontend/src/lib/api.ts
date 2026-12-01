@@ -13,6 +13,7 @@ import type { Editor, Result as EditorResult } from '../../bindings/github.com/p
 import type { Entry } from '../../bindings/github.com/primandproper/docent/internal/gitsrc';
 import type { Card } from '../../bindings/github.com/primandproper/docent/internal/links';
 import type { Status as FlagStatus } from '../../bindings/github.com/primandproper/docent/internal/flags';
+import type { Status as GrafanaStatus } from '../../bindings/github.com/primandproper/docent/internal/grafana';
 import { backend } from './backend';
 
 export type {
@@ -87,6 +88,11 @@ export interface Api {
    * from is the reader's configuration. `fresh` asks again even if an answer is remembered.
    */
   flagStatus(path: string, flag: string, project: string, fresh: boolean): Promise<FlagStatus>;
+  /**
+   * What Grafana says about the alert rule or dashboard a grafana card names. `kind` is "alert" or "dashboard" and
+   * `uid` is the card's own; where the answer comes from is the reader's configuration.
+   */
+  grafanaStatus(path: string, kind: string, uid: string, fresh: boolean): Promise<GrafanaStatus>;
   /** Turns the body of a docent-links fence into cards, with variables filled in. */
   expandLinks(path: string, body: string): Promise<Card[]>;
   editors(): Promise<Editor[]>;

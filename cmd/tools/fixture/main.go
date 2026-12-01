@@ -20,6 +20,8 @@ import (
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/flags/flagstest"
 	"github.com/primandproper/docent/internal/gitsrc"
+	"github.com/primandproper/docent/internal/grafana"
+	"github.com/primandproper/docent/internal/grafana/grafanatest"
 	"github.com/primandproper/docent/internal/links"
 	"github.com/primandproper/docent/internal/orderedjson"
 	"github.com/primandproper/docent/internal/secrets"
@@ -48,9 +50,12 @@ type (
 		ReviewProblems map[string]string `json:"reviewProblems"`
 		// Flags holds each flag card's status, keyed by tour path (or
 		// "path|name=value" for a picked variable) and then "flag|project".
-		Flags   map[string]map[string]flags.Status `json:"flags"`
-		Folders []app.Folder                       `json:"folders"`
-		Tours   []app.TourSummary                  `json:"tours"`
+		Flags map[string]map[string]flags.Status `json:"flags"`
+		// Grafana holds what Grafana said about each grafana card's alert or
+		// dashboard, keyed by tour path and then "kind|uid".
+		Grafana map[string]map[string]grafana.Status `json:"grafana"`
+		Folders []app.Folder                         `json:"folders"`
+		Tours   []app.TourSummary                    `json:"tours"`
 	}
 
 	picked struct {
@@ -93,6 +98,7 @@ func run(ctx context.Context, testdata, output string) error {
 		Picked:         map[string]picked{},
 		LinkFences:     map[string]map[string][]links.Card{},
 		Flags:          map[string]map[string]flags.Status{},
+		Grafana:        map[string]map[string]grafana.Status{},
 		ReviewProblems: map[string]string{},
 		Listings:       map[string]map[string][]gitsrc.Entry{},
 		Files:          map[string]map[string]*app.FileView{},
@@ -141,6 +147,19 @@ func recordFolder(ctx context.Context, root, beside string, out *fixture) error 
 		return fmt.Errorf("setting up %s: %w", root, err)
 	}
 
+	// Grafana cards are answered the same way, by a stand-in Grafana.
+	grafanaServer := grafanatest.NewServer()
+	defer grafanaServer.Close()
+
+	dashboards, err := grafana.New(&grafana.Config{
+		Host:      func() string { return grafanaServer.URL },
+		Transport: grafanaServer.Client().Transport,
+		Token:     func(context.Context) (string, error) { return grafanatest.Token, nil },
+	})
+	if err != nil {
+		return fmt.Errorf("setting up %s: %w", root, err)
+	}
+
 	services, err := core.New(&core.Options{
 		Root: root,
 		// The user's own config must not leak into a recorded fixture, nor
@@ -149,9 +168,14 @@ func recordFolder(ctx context.Context, root, beside string, out *fixture) error 
 		Secrets:        &secrets.Memory{},
 		Getenv: func(name string) string {
 			// Having a token is what turns the integration on.
-			return map[string]string{flags.LaunchDarklyTokenEnvVar: flagstest.Token}[name]
+			return map[string]string{
+				flags.LaunchDarklyTokenEnvVar: flagstest.Token,
+				grafana.TokenEnvVar:           grafanatest.Token,
+				grafana.HostEnvVar:            grafanaServer.URL,
+			}[name]
 		},
 		Flags:     provider,
+		Grafana:   dashboards,
 		Elsewhere: func(context.Context) ([]string, error) { return tour.Discover(beside) },
 	})
 	if err != nil {
@@ -227,6 +251,10 @@ func recordFolder(ctx context.Context, root, beside string, out *fixture) error 
 		}
 
 		if out.Flags[path], err = recordFlags(ctx, service, path, steps, out.LinkFences[path], launchDarkly.URL); err != nil {
+			return err
+		}
+
+		if out.Grafana[path], err = recordGrafana(ctx, service, path, steps, out.LinkFences[path], grafanaServer.URL); err != nil {
 			return err
 		}
 
@@ -440,6 +468,53 @@ func record(ctx context.Context, service *app.Service, path string) (*app.TourVi
 	}
 
 	return view, steps, nil
+}
+
+// grafanaHost stands in for the stand-in Grafana's address, which changes
+// from run to run.
+const grafanaHost = "https://grafana.example.com"
+
+// recordGrafana records what Grafana says about every alert and dashboard a
+// tour's grafana cards name, on its steps and in its links fences.
+func recordGrafana(ctx context.Context, service *app.Service, path string, steps []*app.StepView, fences map[string][]links.Card, serverURL string) (map[string]grafana.Status, error) {
+	out := map[string]grafana.Status{}
+
+	ask := func(cards []links.Card) error {
+		for i := range cards {
+			kind, uid := grafana.KindAlert, cards[i].Alert
+			if uid == "" {
+				kind, uid = grafana.KindDashboard, cards[i].Dashboard
+			}
+
+			if uid == "" {
+				continue
+			}
+
+			status, err := service.GrafanaStatus(ctx, path, kind, uid, false)
+			if err != nil {
+				return fmt.Errorf("reading %s %q of %q: %w", kind, uid, path, err)
+			}
+
+			status.URL = strings.Replace(status.URL, serverURL, grafanaHost, 1)
+			out[kind+"|"+uid] = status
+		}
+
+		return nil
+	}
+
+	for _, step := range steps {
+		if err := ask(step.Links); err != nil {
+			return nil, err
+		}
+	}
+
+	for _, cards := range fences {
+		if err := ask(cards); err != nil {
+			return nil, err
+		}
+	}
+
+	return out, nil
 }
 
 // recordFlags records the status of every flag card a tour has, on its steps
