@@ -126,7 +126,7 @@ func (a *application) doctor(ctx context.Context, path string) error {
 
 	b.WriteString("\nintegrations: " + flags.LaunchDarkly + "\n")
 
-	rows := integrationRows(ctx, services, a.userConfigPath)
+	rows := integrationRows(ctx, services)
 	for i := range rows {
 		line(rows[i][0], rows[i][1])
 	}

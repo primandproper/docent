@@ -265,7 +265,7 @@ func (l *launchDarkly) Status(ctx context.Context, request *Request) Status {
 	}
 
 	if token == "" {
-		status := Empty(StateNoToken, "Run `docent integrations set "+LaunchDarkly+"`, or set "+LaunchDarklyTokenEnvVar+", to see this flag's status")
+		status := NoToken()
 		status.Project, status.Environment = request.Project, request.Environment
 
 		return status

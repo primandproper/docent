@@ -25,7 +25,6 @@ import (
 	"github.com/primandproper/docent/internal/secrets"
 	"github.com/primandproper/docent/internal/tour"
 	"github.com/primandproper/docent/internal/visual"
-	"github.com/primandproper/docent/internal/workspace"
 )
 
 type (
@@ -149,7 +148,8 @@ func recordFolder(ctx context.Context, root, beside string, out *fixture) error 
 		UserConfigPath: filepath.Join(root, "no-user-config.json"),
 		Secrets:        &secrets.Memory{},
 		Getenv: func(name string) string {
-			return map[string]string{workspace.ExperimentalEnvVar: workspace.ExperimentIntegrations}[name]
+			// Having a token is what turns the integration on.
+			return map[string]string{flags.LaunchDarklyTokenEnvVar: flagstest.Token}[name]
 		},
 		Flags:     provider,
 		Elsewhere: func(context.Context) ([]string, error) { return tour.Discover(beside) },

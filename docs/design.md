@@ -261,7 +261,7 @@ messages:
 
 An integration lets a card show a live fact about the thing it links to. There is one, LaunchDarkly, which shows what a feature flag is doing. It is off until the reader sets it up, and nothing in a tour can turn it on or point it somewhere else.
 
-**Experimental for now.** The whole of it sits behind a switch: `"experimental": { "integrations": true }` in the user config, or `DOCENT_EXPERIMENTAL=integrations` for one run. A workspace file can't flip it. While it is off, a flag card is an ordinary link card, no provider is built, and nothing reaches the network. `docent integrations` and `docent doctor` say which way it is set.
+**What turns it on.** Having a token. There is no other switch: the token is filed under a name only Docent uses (see The token, below), so having one means the reader asked for this. A workspace file can't supply one. With no token, nothing reaches the network. `docent integrations` and `docent doctor` say whether it is on.
 
 **Flag cards.** Tours of real code keep mentioning flags: "this path only runs when `new-checkout-flow` is on". A flag card names the flag, and Docent says what it is doing right now.
 
@@ -324,7 +324,7 @@ A team shares `project`, `environment` and `environments` through `docent.json`.
 
 **When Docent asks.** Setting up the integration is the consent; there is no prompt per tour. With a token present, Docent reads a flag's status when a step with a flag card is shown, with a short timeout, and remembers the answer for a minute. `⌘R` asks again. One flag is two requests (the picked environment in full, then every environment in brief) plus one for each segment its rules name, six at most. A segment's key comes from LaunchDarkly's answer and is checked like a tour's before it goes into a URL. With no token, opening a tour reaches no network, exactly as before.
 
-**When it can't.** A flag card never fails a step. With no token it is a plain card with a note naming what would turn the badge on. A refused token, a rate limit, a missing `project` or `environment`, or no network gives **Status unavailable** with the reason. The CLI never asks at all: `docent validate` checks the shape of `flag` and `project` and stays offline, so its answers don't depend on a token or on LaunchDarkly being up.
+**When it can't.** A flag card never fails a step. With no token and nothing configured under `integrations.launchdarkly`, it is an ordinary link card: the reader never asked for this, and a prompt on every flag card would be noise. With no token but something configured, the reader meant to set it up, so the card says how to store a token. A refused token, a rate limit, a missing `project` or `environment`, or no network gives **Status unavailable** with the reason. The CLI never asks at all: `docent validate` checks the shape of `flag` and `project` and stays offline, so its answers don't depend on a token or on LaunchDarkly being up.
 
 **More integrations later.** LaunchDarkly sits behind a small interface (`flags.Provider`: a project, a flag key and an environment in, a status out). A second flag service is a second implementation chosen by which block is configured. There is deliberately no generic "fetch this URL and read this field" integration: every integration is code in Docent that knows which host it talks to and what it sends.
 
@@ -483,8 +483,8 @@ Seven milestones, each shippable and ending in something you can use daily. Buil
    - Done when: an agent given only `docent guide` and three repos produces a tour that passes `validate --strict` with no human edits.
 6. **M5: Ship.** Signing, notarization, the tap and cask, `docent doctor`.
    - Done when: `brew install --cask` on a clean Mac yields a working app and `docent` on the PATH.
-7. **M6: Integrations.** `flag` cards, the LaunchDarkly provider, `secrets.Store` on the Keychain, `docent integrations`, and the token and host in `docent doctor`, all behind the `integrations` experiment.
-   - Done when: it has been walked against a real LaunchDarkly project and the experiment switch can be removed.
+7. **M6: Integrations.** `flag` cards, the LaunchDarkly provider, `secrets.Store` on the Keychain, `docent integrations`, and the token and host in `docent doctor`, first behind an `integrations` experiment and then, with the experiment removed, on for anyone with a token.
+   - Done when: it has been walked against a real LaunchDarkly project and the experiment switch has been removed.
    - Done when: against a fake LaunchDarkly server, a fixture tour's flag cards show on, off, archived, not found and unavailable, and a plain card with no token.
    - Done when: tests prove that neither a tour nor `docent.json` can change the host a token is sent to, and that the token never appears in a log or in anything returned to the frontend.
 
@@ -518,7 +518,8 @@ Decided on Nov 25, 2026:
 | Is a lookup confirmed each time? | No. Setting up the integration is the consent; a flag is read when its step is shown. |
 | How general are integrations? | One provider interface with LaunchDarkly as the only implementation. No generic fetch-a-URL integration. |
 | What does a flag card show? | How the flag decides in one environment, in evaluation order, with what each rule serves. Chosen over a status badge (too little: "on" alone misleads) and a grid of every environment (no room for JSON values, segments or rules, and no good with many environments). |
-| How does it ship? | Behind the `integrations` experiment, off by default, so it can be tried on real tours before it is promised. |
+| How does it ship? | It began behind an `integrations` experiment. That is gone: having a token is what turns an integration on, and the `flag` card format and the `integrations` keys are now promised. |
+| What does a flag card show with no token? | A plain link card if nothing is configured for the integration. A note on how to store a token if something is. No request either way. |
 
 ## Sources
 

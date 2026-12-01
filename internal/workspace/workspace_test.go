@@ -192,27 +192,37 @@ func TestConfig_LaunchDarkly(T *testing.T) {
 	})
 }
 
-func TestConfig_Experiment(T *testing.T) {
+func TestLaunchDarkly_Configured(T *testing.T) {
 	T.Parallel()
 
-	T.Run("only the user config can switch an experiment on", func(t *testing.T) {
+	T.Run("anything set for LaunchDarkly, in either file, counts", func(t *testing.T) {
 		t.Parallel()
 
 		opened := tempDir(t)
-		write(t, filepath.Join(opened, FileName), `{ "experimental": { "integrations": true } }`)
 
 		cfg, err := Load(opened, "")
 		must.NoError(t, err)
-		test.False(t, cfg.Experiment(ExperimentIntegrations))
 
-		user := filepath.Join(tempDir(t), "config.json")
-		write(t, user, `{ "experimental": { "integrations": true, "other": false } }`)
+		none := cfg.LaunchDarkly()
+		test.False(t, none.Configured())
 
-		cfg, err = Load(opened, user)
+		write(t, filepath.Join(opened, FileName), `{ "integrations": { "launchdarkly": { "project": "checkout" } } }`)
+
+		cfg, err = Load(opened, "")
 		must.NoError(t, err)
-		test.True(t, cfg.Experiment(ExperimentIntegrations))
-		test.False(t, cfg.Experiment("other"))
-		test.False(t, cfg.Experiment("unheard-of"))
+
+		fromWorkspace := cfg.LaunchDarkly()
+		test.True(t, fromWorkspace.Configured())
+
+		// A setting that no longer means anything is ignored, not refused.
+		user := filepath.Join(tempDir(t), "config.json")
+		write(t, user, `{ "experimental": { "integrations": true }, "integrations": { "launchdarkly": { "environment": "{{env}}" } } }`)
+
+		cfg, err = Load(tempDir(t), user)
+		must.NoError(t, err)
+
+		fromUser := cfg.LaunchDarkly()
+		test.True(t, fromUser.Configured())
 	})
 }
 

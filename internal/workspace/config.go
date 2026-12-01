@@ -21,13 +21,6 @@ const (
 	// FileName is the workspace file, looked for in the opened folder and
 	// then each of its ancestors.
 	FileName = "docent.json"
-
-	// ExperimentIntegrations is the experiment that lets a `flag` card read
-	// a flag's status from LaunchDarkly.
-	ExperimentIntegrations = "integrations"
-	// ExperimentalEnvVar switches experiments on for one run: a
-	// comma-separated list of their names.
-	ExperimentalEnvVar = "DOCENT_EXPERIMENTAL"
 )
 
 type (
@@ -37,7 +30,6 @@ type (
 		_            struct{}          `json:"-"`
 		Repos        map[string]string `json:"repos"`
 		Vars         map[string]string `json:"vars"`
-		Experimental map[string]bool   `json:"experimental"`
 		Integrations Integrations      `json:"integrations"`
 		Editors      Editors           `json:"editors"`
 		RepoRoots    []string          `json:"repoRoots"`
@@ -350,8 +342,8 @@ func (c *Config) LaunchDarkly() LaunchDarkly {
 	return out
 }
 
-// Experiment reports whether the user config switches an unfinished feature
-// on. A workspace file can't: it would be a repo turning something on.
-func (c *Config) Experiment(name string) bool {
-	return c.User.Experimental[name]
+// Configured reports whether anything at all is set for LaunchDarkly: the
+// sign that someone meant to use it, token or no token.
+func (l *LaunchDarkly) Configured() bool {
+	return l.Host != "" || l.Project != "" || l.Environment != "" || len(l.Environments) > 0
 }
