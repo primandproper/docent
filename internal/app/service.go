@@ -151,8 +151,9 @@ type (
 		Review ReviewState `json:"review"`
 		// WorkingTree is set while files are read from disk, not at each ref.
 		WorkingTree bool `json:"workingTree"`
-		// FlagStatus is set when this tour's flag cards can show a flag's
-		// live status. When it isn't, they are plain link cards.
+		// FlagStatus is set when the reader set LaunchDarkly up, with a token
+		// or by configuring it, so this tour's flag cards have something to
+		// say. When it isn't, they are plain link cards.
 		FlagStatus bool `json:"flagStatus"`
 	}
 
@@ -539,7 +540,7 @@ func (s *Service) OpenTour(ctx context.Context, path string) (*TourView, error) 
 	view := &TourView{
 		Tour: t, Diagnostics: diags, Steps: make([]StepSummary, len(t.Steps)), Vars: s.vars(t),
 		Repos: make([]walk.RepoState, 0, len(t.Repos)), WorkingTree: workingTree,
-		FlagStatus: s.svc(path).Flags != nil,
+		FlagStatus: flagCards(ctx, s.svc(path)),
 	}
 
 	if m := s.svc(path).Walker.Map(ctx, t); m != nil {
@@ -1048,11 +1049,20 @@ func (s *Service) FlagStatus(ctx context.Context, path, flag, project string, fr
 	}
 
 	svc := s.svc(path)
-	if svc.Flags == nil {
-		return flags.Empty(flags.StateDisabled, ""), nil
+	configured := svc.Config.LaunchDarkly()
+
+	// Having a token is what turns the integration on. Without one nothing
+	// is asked: the card says how to give it one if LaunchDarkly was
+	// configured, and is a plain link if nobody set anything up. A store
+	// that can't be read is the provider's to report.
+	if token, _, err := svc.LaunchDarklyToken(ctx); err == nil && token == "" {
+		if !configured.Configured() {
+			return flags.Empty(flags.StateDisabled, ""), nil
+		}
+
+		return flags.NoToken(), nil
 	}
 
-	configured := svc.Config.LaunchDarkly()
 	settings := &flags.Settings{
 		Project:      configured.Project,
 		Environment:  svc.Vars.Fill(configured.Environment, t.Vars),
@@ -1067,6 +1077,19 @@ func (s *Service) FlagStatus(ctx context.Context, path, flag, project string, fr
 	request.Fresh = fresh
 
 	return svc.Flags.Status(ctx, request), nil
+}
+
+// flagCards reports whether a folder's flag cards have anything to say: the
+// reader gave LaunchDarkly a token, or configured it and has yet to. A
+// credential store that can't be read counts, so the card can say so.
+func flagCards(ctx context.Context, svc *core.Core) bool {
+	if configured := svc.Config.LaunchDarkly(); configured.Configured() {
+		return true
+	}
+
+	token, _, err := svc.LaunchDarklyToken(ctx)
+
+	return err != nil || token != ""
 }
 
 // browseRoot finds where a step's code (or one of its extra anchors') is read

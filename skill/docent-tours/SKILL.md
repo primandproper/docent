@@ -269,9 +269,9 @@ asks LaunchDarkly, so it can't tell you whether a flag exists: take the key from
 Don't describe a flag's current state in the narrative ("this is on in production"): it will be wrong by next week,
 and the card says it live. Say what the flag chooses between.
 
-Flag status is experimental. A reader turns it on with `"experimental": { "integrations": true }` in
-`~/.config/docent/config.json`, stores a token with `docent integrations set launchdarkly`, and names the project and
-environment under `integrations.launchdarkly` in `docent.json`. `docent doctor` shows what is missing.
+A reader turns flag status on by storing a token with `docent integrations set launchdarkly`: having a token is the
+whole switch. They name the project and environment under `integrations.launchdarkly` in `docent.json` or their own
+config. With that configured and no token yet, the card says how to store one. `docent doctor` shows what is missing.
 
 ## Body files
 

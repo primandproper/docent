@@ -229,7 +229,7 @@ test.describe('flag cards', () => {
     await expect(card.locator('.panel')).toHaveCount(0);
   });
 
-  test('with the integration switched off a flag card is a plain card, and nothing is asked', async ({ page }) => {
+  test('with no token and nothing configured a flag card is a plain card, and nothing is asked', async ({ page }) => {
     await page.goto('/');
     await page.evaluate(async () => {
       const fixture = (await (await fetch('/fixture.json')).json()) as NonNullable<typeof window.docentFixture>;

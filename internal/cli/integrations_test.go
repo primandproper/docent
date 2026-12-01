@@ -59,15 +59,14 @@ func (m *machine) run(t *testing.T, stdin string, args ...string) (code int, std
 func TestIntegrations(T *testing.T) {
 	T.Parallel()
 
-	T.Run("a fresh machine has the experiment off, no token, and LaunchDarkly's own host", func(t *testing.T) {
+	T.Run("a fresh machine has the integration off, no token, and LaunchDarkly's own host", func(t *testing.T) {
 		t.Parallel()
 
 		code, stdout, stderr := newMachine(t, "").run(t, "", "integrations")
 		must.Eq(t, ExitClean, code, must.Sprint(stderr))
 
 		test.StrContains(t, stdout, "launchdarkly\n")
-		test.StrContains(t, stdout, "experiment       off; turn it on with")
-		test.StrContains(t, stdout, "DOCENT_EXPERIMENTAL=integrations")
+		test.StrContains(t, stdout, "status           off: it has no token\n")
 		test.StrContains(t, stdout, "token            not set")
 		test.StrContains(t, stdout, "host             https://app.launchdarkly.com\n")
 	})
@@ -75,7 +74,7 @@ func TestIntegrations(T *testing.T) {
 	T.Run("a token is stored from standard input, found again, and never printed or logged", func(t *testing.T) {
 		t.Parallel()
 
-		m := newMachine(t, `{"experimental": {"integrations": true}}`)
+		m := newMachine(t, "")
 
 		code, stdout, stderr := m.run(t, testToken+"\n", "integrations", "set", "launchdarkly")
 		must.Eq(t, ExitClean, code, must.Sprint(stderr))
@@ -84,7 +83,7 @@ func TestIntegrations(T *testing.T) {
 
 		code, stdout, _ = m.run(t, "", "integrations")
 		must.Eq(t, ExitClean, code)
-		test.StrContains(t, stdout, "experiment       on\n")
+		test.StrContains(t, stdout, "status           on\n")
 		test.StrContains(t, stdout, "token            set (credential store)\n")
 
 		code, doctor, _ := m.run(t, "", "doctor", t.TempDir())
@@ -105,7 +104,6 @@ func TestIntegrations(T *testing.T) {
 
 		m := newMachine(t, "")
 		m.env[flags.LaunchDarklyTokenEnvVar] = "api-from-the-environment"
-		m.env["DOCENT_EXPERIMENTAL"] = "integrations"
 
 		code, stdout, _ := m.run(t, testToken, "integrations", "set", "launchdarkly")
 		must.Eq(t, ExitClean, code)
@@ -113,17 +111,34 @@ func TestIntegrations(T *testing.T) {
 
 		code, stdout, _ = m.run(t, "", "integrations")
 		must.Eq(t, ExitClean, code)
-		test.StrContains(t, stdout, "experiment       on\n")
+		test.StrContains(t, stdout, "status           on\n")
 		test.StrContains(t, stdout, "token            set (environment)\n")
 		test.StrNotContains(t, stdout, "api-from-the-environment")
 	})
 
-	T.Run("storing a token while the experiment is off says nothing uses it yet", func(t *testing.T) {
+	T.Run("configured with no token, it says that is all that is missing", func(t *testing.T) {
 		t.Parallel()
 
-		code, stdout, _ := newMachine(t, "").run(t, testToken, "integrations", "set", "launchdarkly")
+		m := newMachine(t, `{"integrations": {"launchdarkly": {"project": "checkout"}}}`)
+
+		code, stdout, _ := m.run(t, "", "integrations")
 		must.Eq(t, ExitClean, code)
-		test.StrContains(t, stdout, "The integrations experiment is off")
+		test.StrContains(t, stdout, "status           off: it is configured, but has no token\n")
+
+		code, doctor, _ := m.run(t, "", "doctor", t.TempDir())
+		must.Eq(t, ExitClean, code)
+		test.StrContains(t, doctor, "status           off: it is configured, but has no token\n")
+	})
+
+	T.Run("a setting from before the token was the switch is ignored, not refused", func(t *testing.T) {
+		t.Parallel()
+
+		m := newMachine(t, `{"experimental": {"integrations": true}}`)
+		m.env["DOCENT_EXPERIMENTAL"] = "integrations"
+
+		code, stdout, stderr := m.run(t, "", "integrations")
+		must.Eq(t, ExitClean, code, must.Sprint(stderr))
+		test.StrContains(t, stdout, "status           off: it has no token\n")
 	})
 
 	T.Run("what isn't a token is refused, and nothing is stored", func(t *testing.T) {

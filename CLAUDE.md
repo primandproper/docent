@@ -113,8 +113,9 @@ make test_e2e ARGS=--ui # browser tests only
   host and the token come only from the user config, the environment or the credential store: never from a tour or
   `docent.json`. A tour supplies keys, and `flags.ValidKey` checks every key before it goes into a URL. The token is
   never logged, written to a file, or returned to the frontend. Only the CLI stores it (`docent integrations set`).
-- Integrations are experimental: `core.Core.Flags` is nil unless the user config or `DOCENT_EXPERIMENTAL` switches
-  them on. While it is nil a `flag` card is a plain link card (`TourView.FlagStatus` tells the frontend which).
+- Having a token is what turns an integration on; there is no other switch. With no token nothing is asked: a `flag`
+  card says how to store one if `integrations.launchdarkly` is configured, and is a plain link card if nothing is
+  (`TourView.FlagStatus` tells the frontend which). `Service.FlagStatus` is what decides, before the provider is asked.
 - Tests never touch the real Keychain or the real LaunchDarkly: pass `secrets.Memory`, `Getenv` and `flags.Memory`
   (or a `flagstest` server) through `core.Options` or `cli.Options`.
 - Each package's concrete type takes a logger and tracer provider and names itself with an `o11yName` const. Nil is

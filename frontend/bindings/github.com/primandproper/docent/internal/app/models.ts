@@ -293,8 +293,9 @@ export interface TourView {
     "workingTree": boolean;
 
     /**
-     * FlagStatus is set when this tour's flag cards can show a flag's
-     * live status. When it isn't, they are plain link cards.
+     * FlagStatus is set when the reader set LaunchDarkly up, with a token
+     * or by configuring it, so this tour's flag cards have something to
+     * say. When it isn't, they are plain link cards.
      */
     "flagStatus": boolean;
 }

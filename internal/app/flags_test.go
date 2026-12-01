@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,6 +29,7 @@ func TestService_FlagStatus(T *testing.T) {
 	type world struct {
 		svc      *Service
 		provider *flags.Memory
+		secrets  *secrets.Memory
 		core     *core.Core
 		path     string
 	}
@@ -38,7 +40,7 @@ func TestService_FlagStatus(T *testing.T) {
 		root, err := filepath.EvalSymlinks(t.TempDir())
 		must.NoError(t, err)
 
-		w := &world{path: filepath.Join(root, ".tours", "flags.tour"), provider: &flags.Memory{Statuses: map[string]flags.Status{
+		w := &world{path: filepath.Join(root, ".tours", "flags.tour"), secrets: &secrets.Memory{}, provider: &flags.Memory{Statuses: map[string]flags.Status{
 			"default/new-checkout-flow/production": flags.Empty(flags.StateOn, ""),
 			"default/new-checkout-flow/staging":    flags.Empty(flags.StateOff, ""),
 			"billing/new-checkout-flow/staging":    flags.Empty(flags.StateArchived, ""),
@@ -54,7 +56,7 @@ func TestService_FlagStatus(T *testing.T) {
 		w.core, err = core.New(&core.Options{
 			Root:           root,
 			UserConfigPath: filepath.Join(root, "no-config.json"),
-			Secrets:        &secrets.Memory{},
+			Secrets:        w.secrets,
 			Flags:          w.provider,
 			Getenv:         func(name string) string { return env[name] },
 		})
@@ -69,7 +71,8 @@ func TestService_FlagStatus(T *testing.T) {
 		return w
 	}
 
-	on := map[string]string{"DOCENT_EXPERIMENTAL": "integrations"}
+	// Having a token is what turns the integration on.
+	on := map[string]string{flags.LaunchDarklyTokenEnvVar: "api-from-the-environment"}
 
 	T.Run("a step's flag card carries the keys the status is asked for with", func(t *testing.T) {
 		t.Parallel()
@@ -114,17 +117,74 @@ func TestService_FlagStatus(T *testing.T) {
 		test.Eq(t, flags.StateArchived, status.State)
 	})
 
-	T.Run("with the experiment off the card is a plain link and nothing is asked", func(t *testing.T) {
+	T.Run("with no token and nothing configured the card is a plain link and nothing is asked", func(t *testing.T) {
 		t.Parallel()
 
-		w := setup(t, workspaceJSON, nil)
+		w := setup(t, "", nil)
+
+		view, err := w.svc.OpenTour(t.Context(), w.path)
+		must.NoError(t, err)
+		test.False(t, view.FlagStatus)
 
 		status, err := w.svc.FlagStatus(t.Context(), w.path, "new-checkout-flow", "", false)
 		must.NoError(t, err)
 		test.Eq(t, flags.StateDisabled, status.State)
 		test.NotNil(t, status.Environments)
 		test.Len(t, 0, w.provider.Asked)
-		test.Nil(t, w.core.Flags)
+	})
+
+	T.Run("configured but with no token, the card says how to give it one and nothing is asked", func(t *testing.T) {
+		t.Parallel()
+
+		w := setup(t, workspaceJSON, nil)
+
+		view, err := w.svc.OpenTour(t.Context(), w.path)
+		must.NoError(t, err)
+		test.True(t, view.FlagStatus)
+
+		status, err := w.svc.FlagStatus(t.Context(), w.path, "new-checkout-flow", "", false)
+		must.NoError(t, err)
+		test.Eq(t, flags.StateNoToken, status.State)
+		test.StrContains(t, status.Reason, "docent integrations set launchdarkly")
+		test.Len(t, 0, w.provider.Asked)
+	})
+
+	T.Run("a token stored while the app is open turns the integration on, with no switch to flip", func(t *testing.T) {
+		t.Parallel()
+
+		w := setup(t, workspaceJSON, nil)
+
+		must.NoError(t, w.core.Secrets.SetSecret(t.Context(), flags.LaunchDarkly, "api-stored"))
+
+		status, err := w.svc.FlagStatus(t.Context(), w.path, "new-checkout-flow", "", false)
+		must.NoError(t, err)
+		test.Eq(t, flags.StateOff, status.State)
+		test.Len(t, 1, w.provider.Asked)
+	})
+
+	T.Run("a token with nothing configured still gets a flag card, to say what is missing", func(t *testing.T) {
+		t.Parallel()
+
+		w := setup(t, "", on)
+
+		view, err := w.svc.OpenTour(t.Context(), w.path)
+		must.NoError(t, err)
+		test.True(t, view.FlagStatus)
+	})
+
+	T.Run("a credential store that can't be read is said, not taken for no token", func(t *testing.T) {
+		t.Parallel()
+
+		w := setup(t, "", nil)
+		w.secrets.Err = errors.New("locked")
+
+		view, err := w.svc.OpenTour(t.Context(), w.path)
+		must.NoError(t, err)
+		test.True(t, view.FlagStatus)
+
+		status, err := w.svc.FlagStatus(t.Context(), w.path, "new-checkout-flow", "", false)
+		must.NoError(t, err)
+		test.Eq(t, flags.StateUnavailable, status.State)
 	})
 
 	T.Run("keys that aren't keys, and a folder with nothing configured, are said and never asked", func(t *testing.T) {
@@ -173,7 +233,7 @@ func TestService_FlagStatus(T *testing.T) {
 	T.Run("the token is found in the environment, then the store, and is no part of a status", func(t *testing.T) {
 		t.Parallel()
 
-		w := setup(t, workspaceJSON, on)
+		w := setup(t, workspaceJSON, nil)
 
 		token, source, err := w.core.LaunchDarklyToken(t.Context())
 		must.NoError(t, err)

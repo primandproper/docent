@@ -7,8 +7,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
-	"strings"
 
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/gitsrc"
@@ -60,8 +58,8 @@ type (
 		Validator validate.Validator
 		// Secrets is the credential store integrations keep their tokens in.
 		Secrets secrets.Store
-		// Flags reads feature flags for flag cards. It is nil while the
-		// integrations experiment is off: then nothing reaches the network.
+		// Flags reads feature flags for flag cards. Without a token it asks
+		// nothing, so nothing reaches the network.
 		Flags flags.Provider
 		// Getenv reads the environment.
 		Getenv func(string) string
@@ -119,20 +117,21 @@ func New(opts *Options) (*Core, error) {
 		Repos:   workspace.NewResolver(config, opts.Logger, opts.TracerProvider),
 	}
 
-	if c.IntegrationsOn() {
-		if c.Flags = opts.Flags; c.Flags == nil {
-			c.Flags, err = flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{
-				Host:           c.LaunchDarklyHost(),
-				Logger:         opts.Logger,
-				TracerProvider: opts.TracerProvider,
-				Token: func(ctx context.Context) (string, error) {
-					token, _, tokenErr := c.LaunchDarklyToken(ctx)
-					return token, tokenErr
-				},
-			})
-			if err != nil {
-				return nil, err
-			}
+	// The provider is always built. It asks for the token on every lookup,
+	// and with no token it asks nothing: having one is what turns the
+	// integration on.
+	if c.Flags = opts.Flags; c.Flags == nil {
+		c.Flags, err = flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{
+			Host:           c.LaunchDarklyHost(),
+			Logger:         opts.Logger,
+			TracerProvider: opts.TracerProvider,
+			Token: func(ctx context.Context) (string, error) {
+				token, _, tokenErr := c.LaunchDarklyToken(ctx)
+				return token, tokenErr
+			},
+		})
+		if err != nil {
+			return nil, err
 		}
 	}
 
@@ -174,18 +173,6 @@ func New(opts *Options) (*Core, error) {
 	c.Validator = validate.NewValidator(c.Store, c.Walker, discover, opts.Logger, opts.TracerProvider)
 
 	return c, nil
-}
-
-// IntegrationsOn reports whether the integrations experiment is switched on:
-// in the user config, or for this run in the environment.
-func (c *Core) IntegrationsOn() bool {
-	if c.Config.Experiment(workspace.ExperimentIntegrations) {
-		return true
-	}
-
-	names := strings.FieldsFunc(c.Getenv(workspace.ExperimentalEnvVar), func(r rune) bool { return r == ',' || r == ' ' })
-
-	return slices.Contains(names, workspace.ExperimentIntegrations)
 }
 
 // LaunchDarklyHost is where LaunchDarkly is asked: the environment's host,

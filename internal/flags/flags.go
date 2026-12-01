@@ -33,9 +33,11 @@ const (
 	StateNotFound = "not-found"
 	// StateUnavailable is every failure to find out. Reason says which.
 	StateUnavailable = "unavailable"
-	// StateNoToken is an integration that was never given a token.
+	// StateNoToken is an integration that is configured but has no token:
+	// the card says how to give it one.
 	StateNoToken = "no-token"
-	// StateDisabled is the integration switched off: the card is a plain link.
+	// StateDisabled is an integration nobody set up, with no token and
+	// nothing configured: the card is a plain link.
 	StateDisabled = "disabled"
 )
 
@@ -220,6 +222,12 @@ func Empty(state, reason string) Status {
 		State: state, Reason: reason,
 		Environments: []Environment{}, Variations: []Variation{}, Segments: []Segment{},
 	}
+}
+
+// NoToken is the status of a flag whose integration has no token. Its reason
+// says how to give it one.
+func NoToken() Status {
+	return Empty(StateNoToken, "Run `docent integrations set "+LaunchDarkly+"`, or set "+LaunchDarklyTokenEnvVar+", to see this flag's status")
 }
 
 // Request turns a card's keys into a request, using the configured project

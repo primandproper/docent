@@ -13,7 +13,6 @@ import (
 	"github.com/primandproper/docent/internal/core"
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/secrets"
-	"github.com/primandproper/docent/internal/workspace"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
@@ -84,7 +83,7 @@ func (a *application) listIntegrations(ctx context.Context) error {
 
 	b.WriteString(flags.LaunchDarkly + "\n")
 
-	rows := integrationRows(ctx, services, a.userConfigPath)
+	rows := integrationRows(ctx, services)
 	for i := range rows {
 		fmt.Fprintf(&b, "  %-16s %s\n", rows[i][0], rows[i][1])
 	}
@@ -94,24 +93,26 @@ func (a *application) listIntegrations(ctx context.Context) error {
 	return err
 }
 
-// integrationRows describes the LaunchDarkly integration: whether it is
-// switched on, whether it has a token and where from, and where it asks.
+// integrationRows describes the LaunchDarkly integration: whether it is on
+// (it is when it has a token), where the token is from, and where it asks.
 // The token itself is never part of it.
-func integrationRows(ctx context.Context, services *core.Core, userConfigOverride string) [][2]string {
-	experiment := "on"
-	if !services.IntegrationsOn() {
-		experiment = fmt.Sprintf("off; turn it on with %s in %s, or %s=%s",
-			`"experimental": {"`+workspace.ExperimentIntegrations+`": true}`,
-			describeUserConfig(userConfigOverride, services.Config.UserPath),
-			workspace.ExperimentalEnvVar, workspace.ExperimentIntegrations)
+func integrationRows(ctx context.Context, services *core.Core) [][2]string {
+	configured := services.Config.LaunchDarkly()
+
+	// Having a token is what turns the integration on.
+	status := "off: it has no token"
+	if configured.Configured() {
+		status = "off: it is configured, but has no token"
 	}
 
 	token := "not set; store one with `docent integrations set " + flags.LaunchDarkly + "`"
 
 	switch _, source, err := services.LaunchDarklyToken(ctx); {
 	case err != nil:
+		status = "unknown: the token couldn't be looked for"
 		token = "unknown: " + err.Error()
 	case source != "":
+		status = "on"
 		token = "set (" + source + ")"
 	}
 
@@ -122,7 +123,7 @@ func integrationRows(ctx context.Context, services *core.Core, userConfigOverrid
 		origin = host + " (" + problem + ")"
 	}
 
-	return [][2]string{{"experiment", experiment}, {"token", token}, {"host", origin}}
+	return [][2]string{{"status", status}, {"token", token}, {"host", origin}}
 }
 
 func (a *application) setIntegration(ctx context.Context, name string) error {
@@ -157,10 +158,6 @@ func (a *application) setIntegration(ctx context.Context, name string) error {
 	message := "Stored the LaunchDarkly token in the credential store.\n"
 	if services.Getenv(flags.LaunchDarklyTokenEnvVar) != "" {
 		message += flags.LaunchDarklyTokenEnvVar + " is also set, and is used ahead of it.\n"
-	}
-
-	if !services.IntegrationsOn() {
-		message += "The integrations experiment is off, so nothing uses it yet: see `docent integrations`.\n"
 	}
 
 	_, err = io.WriteString(a.streams.Stdout, message)

@@ -120,7 +120,9 @@
       since this step was written.
     </p>
   {:else if status.state === 'no-token' || status.state === 'disabled'}
-    <p class="banner muted" role="status">{status.reason || 'Flag status is switched off.'}</p>
+    <p class="banner muted" role="status">
+      {status.reason || 'LaunchDarkly has no token, so there is no status to show.'}
+    </p>
   {:else if !t}
     <p class="banner amber" role="status"><strong>Status unavailable.</strong> {status.reason}</p>
   {:else}
