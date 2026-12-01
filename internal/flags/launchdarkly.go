@@ -11,9 +11,12 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/primandproper/primitives-go/v2/cache"
+	"github.com/primandproper/primitives-go/v2/cache/memory"
+	"github.com/primandproper/primitives-go/v2/clock"
+	"github.com/primandproper/primitives-go/v2/httpclient"
 	"github.com/primandproper/primitives-go/v2/observability/logging"
 	"github.com/primandproper/primitives-go/v2/observability/tracing"
 )
@@ -27,6 +30,9 @@ const (
 	patience = 5 * time.Second
 	// maxAnswer bounds what is read of one response.
 	maxAnswer = 8 << 20
+	// maxRemembered bounds how many answers are held at once. A flag's key
+	// comes from a tour, so without it a tour could grow the memory.
+	maxRemembered = 256
 )
 
 type (
@@ -42,8 +48,8 @@ type (
 		Token func(ctx context.Context) (string, error)
 		// Transport overrides how requests are sent. Tests set it.
 		Transport http.RoundTripper
-		// Now overrides the clock. Tests set it.
-		Now func() time.Time
+		// Clock overrides the clock answers are aged by. Tests set it.
+		Clock clock.Clock
 		// Host is the https origin to ask, or "" for LaunchDarkly's own.
 		Host string
 	}
@@ -53,11 +59,22 @@ type (
 		logger  logging.Logger
 		tracer  tracing.Tracer
 		token   func(ctx context.Context) (string, error)
-		now     func() time.Time
-		client  *http.Client
-		answers map[string]answer
+		clock   clock.Clock
+		client  httpclient.Doer
+		answers cache.Cache[answer]
 		host    string
-		mu      sync.Mutex
+	}
+
+	// bounded is a client that reads no more than maxAnswer of any response.
+	bounded struct {
+		_    struct{}
+		doer httpclient.Doer
+	}
+
+	// limitedBody is a response body cut off at a limit, closing the whole one.
+	limitedBody struct {
+		io.Reader
+		io.Closer
 	}
 
 	answer struct {
@@ -141,26 +158,53 @@ var _ Provider = (*launchDarkly)(nil)
 
 // NewLaunchDarkly returns a provider that reads flags from LaunchDarkly's
 // REST API.
-func NewLaunchDarkly(cfg *LaunchDarklyConfig) Provider {
-	now := cfg.Now
-	if now == nil {
-		now = time.Now
+func NewLaunchDarkly(cfg *LaunchDarklyConfig) (Provider, error) {
+	client, err := httpclient.NewHTTPClient(
+		httpclient.WithTimeout(patience),
+		httpclient.WithTransport(cfg.Transport),
+		httpclient.WithLogger(cfg.Logger),
+		httpclient.WithTracerProvider(cfg.TracerProvider),
+		// A redirect could carry the token to a host the reader never chose.
+		httpclient.WithFollowRedirects(false),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("building the LaunchDarkly client: %w", err)
+	}
+
+	// The cache drops an answer after a minute by its own clock and holds
+	// only so many. Status still checks an answer's age against l.clock,
+	// which is the one a test can move.
+	answers, err := memory.NewInMemoryCache[answer](remember, memory.WithMaxEntries(maxRemembered, memory.EvictLeastRecentlyUsed))
+	if err != nil {
+		return nil, fmt.Errorf("building the memory of LaunchDarkly's answers: %w", err)
+	}
+
+	clk := cfg.Clock
+	if clk == nil {
+		clk = clock.NewClock()
 	}
 
 	return &launchDarkly{
 		logger:  logging.NewNamedLogger(cfg.Logger, o11yName),
 		tracer:  tracing.NewNamedTracer(cfg.TracerProvider, o11yName),
 		token:   cfg.Token,
-		now:     now,
+		clock:   clk,
 		host:    cfg.Host,
-		answers: map[string]answer{},
-		client: &http.Client{
-			Timeout:   patience,
-			Transport: cfg.Transport,
-			// A redirect could carry the token to a host the reader never chose.
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		answers: answers,
+		client:  bounded{doer: client},
+	}, nil
+}
+
+// Do sends a request and bounds how much of the answer can be read.
+func (b bounded) Do(req *http.Request) (*http.Response, error) {
+	res, err := b.doer.Do(req)
+	if err != nil {
+		return nil, err
 	}
+
+	res.Body = limitedBody{Reader: io.LimitReader(res.Body, maxAnswer), Closer: res.Body}
+
+	return res, nil
 }
 
 // Origin checks a configured host and returns it as an origin to build URLs
@@ -233,12 +277,11 @@ func (l *launchDarkly) Status(ctx context.Context, request *Request) Status {
 
 	cacheKey := strings.Join([]string{origin, request.Project, request.Flag, request.Environment}, "\n")
 
-	l.mu.Lock()
-	remembered, ok := l.answers[cacheKey]
-	l.mu.Unlock()
-
-	if ok && !request.Fresh && l.now().Sub(remembered.at) < remember {
-		return remembered.status
+	if !request.Fresh {
+		// A miss, or a cache that can't answer, just means asking again.
+		if remembered, cacheErr := l.answers.Get(ctx, cacheKey); cacheErr == nil && remembered != nil && l.clock.Since(remembered.at) < remember {
+			return remembered.status
+		}
 	}
 
 	flagURL := origin + "/api/v2/flags/" + url.PathEscape(request.Project) + "/" + url.PathEscape(request.Flag)
@@ -252,7 +295,7 @@ func (l *launchDarkly) Status(ctx context.Context, request *Request) Status {
 	case StateNotFound:
 		status := Empty(StateNotFound, "")
 		status.Project, status.Environment = request.Project, request.Environment
-		l.keep(cacheKey, &status)
+		l.keep(ctx, cacheKey, &status)
 
 		logger.Info("flag not found")
 
@@ -279,61 +322,72 @@ func (l *launchDarkly) Status(ctx context.Context, request *Request) Status {
 		return segment
 	})
 
-	l.keep(cacheKey, &status)
+	l.keep(ctx, cacheKey, &status)
 
 	logger.WithValue("state", status.State).Info("read flag status")
 
 	return status
 }
 
-func (l *launchDarkly) keep(cacheKey string, status *Status) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-
-	l.answers[cacheKey] = answer{at: l.now(), status: *status}
+func (l *launchDarkly) keep(ctx context.Context, cacheKey string, status *Status) {
+	if err := l.answers.Set(ctx, cacheKey, &answer{at: l.clock.Now(), status: *status}); err != nil {
+		l.logger.Error("remembering a flag's status", err)
+	}
 }
 
 // get makes one request. A non-empty state says why there is no answer.
-func get[T any](ctx context.Context, client *http.Client, endpoint, token string) (answer *T, state, reason string) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, http.NoBody)
-	if err != nil {
-		return nil, StateUnavailable, "the configured LaunchDarkly host isn't a URL"
+func get[T any](ctx context.Context, client httpclient.Doer, endpoint, token string) (answer *T, state, reason string) {
+	out, err := httpclient.Exchange[T](ctx, client, http.MethodGet, endpoint, nil,
+		httpclient.WithHeader("Authorization", token),
+		httpclient.WithHeader("User-Agent", "docent"),
+		// Nothing of a refusal's body is used, so none of it is read.
+		httpclient.WithErrorBodyLimit(0),
+	)
+	if err == nil {
+		return &out, "", ""
 	}
 
-	req.Header.Set("Authorization", token)
-	req.Header.Set("User-Agent", "docent")
-
-	res, err := client.Do(req)
-	if err != nil {
-		var timeout interface{ Timeout() bool }
-		if errors.As(err, &timeout) && timeout.Timeout() {
-			return nil, StateUnavailable, "LaunchDarkly didn't answer in time"
-		}
-
-		return nil, StateUnavailable, "LaunchDarkly can't be reached"
-	}
-	defer res.Body.Close() //nolint:errcheck // nothing to do about it
+	var (
+		refused *httpclient.StatusError
+		unsent  *url.Error
+	)
 
 	switch {
-	case res.StatusCode == http.StatusOK:
-	case res.StatusCode == http.StatusNotFound:
-		return nil, StateNotFound, ""
-	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
-		return nil, StateUnavailable, "LaunchDarkly refused the token"
-	case res.StatusCode == http.StatusTooManyRequests:
-		return nil, StateUnavailable, "LaunchDarkly is rate limiting; try again shortly"
-	case res.StatusCode >= 300 && res.StatusCode < 400:
-		return nil, StateUnavailable, "the configured LaunchDarkly host redirects elsewhere"
+	case errors.As(err, &refused):
+		return nil, refusal(refused.StatusCode), refusalReason(refused.StatusCode)
+	case errors.As(err, &unsent) && unsent.Timeout():
+		return nil, StateUnavailable, "LaunchDarkly didn't answer in time"
+	case errors.As(err, &unsent):
+		return nil, StateUnavailable, "LaunchDarkly can't be reached"
 	default:
-		return nil, StateUnavailable, fmt.Sprintf("LaunchDarkly answered %d", res.StatusCode)
-	}
-
-	answer = new(T)
-	if err = json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(answer); err != nil {
 		return nil, StateUnavailable, "LaunchDarkly's answer couldn't be read"
 	}
+}
 
-	return answer, "", ""
+// refusal is the state for a response outside 2xx.
+func refusal(status int) string {
+	if status == http.StatusNotFound {
+		return StateNotFound
+	}
+
+	return StateUnavailable
+}
+
+// refusalReason says why a response outside 2xx is no answer. A flag that
+// isn't there needs no reason.
+func refusalReason(status int) string {
+	switch {
+	case status == http.StatusNotFound:
+		return ""
+	case status == http.StatusUnauthorized || status == http.StatusForbidden:
+		return "LaunchDarkly refused the token"
+	case status == http.StatusTooManyRequests:
+		return "LaunchDarkly is rate limiting; try again shortly"
+	case status >= 300 && status < 400:
+		return "the configured LaunchDarkly host redirects elsewhere"
+	default:
+		return fmt.Sprintf("LaunchDarkly answered %d", status)
+	}
 }
 
 // build turns LaunchDarkly's answers into a status: detail holds the shown

@@ -148,7 +148,7 @@ func (a *application) setIntegration(ctx context.Context, name string) error {
 	}
 	defer services.Close()
 
-	if err = services.Secrets.Set(ctx, name, token); err != nil {
+	if err = services.Secrets.SetSecret(ctx, name, token); err != nil {
 		return err
 	}
 
@@ -181,7 +181,7 @@ func (a *application) removeIntegration(ctx context.Context, name string) error 
 
 	message := "Removed the LaunchDarkly token from the credential store.\n"
 
-	switch err = services.Secrets.Delete(ctx, name); {
+	switch err = services.Secrets.DeleteSecret(ctx, name); {
 	case errors.Is(err, secrets.ErrNotFound):
 		message = "There was no LaunchDarkly token in the credential store.\n"
 	case err != nil:

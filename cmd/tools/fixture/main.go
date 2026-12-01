@@ -133,6 +133,15 @@ func recordFolder(ctx context.Context, root, beside string, out *fixture) error 
 	launchDarkly := flagstest.NewServer()
 	defer launchDarkly.Close()
 
+	provider, err := flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{
+		Host:      launchDarkly.URL,
+		Transport: launchDarkly.Client().Transport,
+		Token:     func(context.Context) (string, error) { return flagstest.Token, nil },
+	})
+	if err != nil {
+		return fmt.Errorf("setting up %s: %w", root, err)
+	}
+
 	services, err := core.New(&core.Options{
 		Root: root,
 		// The user's own config must not leak into a recorded fixture, nor
@@ -142,11 +151,7 @@ func recordFolder(ctx context.Context, root, beside string, out *fixture) error 
 		Getenv: func(name string) string {
 			return map[string]string{workspace.ExperimentalEnvVar: workspace.ExperimentIntegrations}[name]
 		},
-		Flags: flags.NewLaunchDarkly(&flags.LaunchDarklyConfig{
-			Host:      launchDarkly.URL,
-			Transport: launchDarkly.Client().Transport,
-			Token:     func(context.Context) (string, error) { return flagstest.Token, nil },
-		}),
+		Flags:     provider,
 		Elsewhere: func(context.Context) ([]string, error) { return tour.Discover(beside) },
 	})
 	if err != nil {

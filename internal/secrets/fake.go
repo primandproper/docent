@@ -2,9 +2,12 @@ package secrets
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
+
+var errEmpty = errors.New("an empty secret can't be stored")
 
 // Memory is an in-memory Store for tests.
 type Memory struct {
@@ -17,8 +20,8 @@ type Memory struct {
 
 var _ Store = (*Memory)(nil)
 
-// Get implements Store.
-func (m *Memory) Get(_ context.Context, name string) (string, error) {
+// GetSecret implements Store.
+func (m *Memory) GetSecret(_ context.Context, name string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -34,13 +37,17 @@ func (m *Memory) Get(_ context.Context, name string) (string, error) {
 	return secret, nil
 }
 
-// Set implements Store.
-func (m *Memory) Set(_ context.Context, name, secret string) error {
+// SetSecret implements Store. Like the real store, it refuses an empty secret.
+func (m *Memory) SetSecret(_ context.Context, name, secret string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	if m.Err != nil {
 		return m.Err
+	}
+
+	if secret == "" {
+		return errEmpty
 	}
 
 	if m.Stored == nil {
@@ -52,8 +59,8 @@ func (m *Memory) Set(_ context.Context, name, secret string) error {
 	return nil
 }
 
-// Delete implements Store.
-func (m *Memory) Delete(_ context.Context, name string) error {
+// DeleteSecret implements Store.
+func (m *Memory) DeleteSecret(_ context.Context, name string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -69,3 +76,6 @@ func (m *Memory) Delete(_ context.Context, name string) error {
 
 	return nil
 }
+
+// Close implements Store. There is nothing to close.
+func (m *Memory) Close() error { return nil }
