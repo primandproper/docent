@@ -70,7 +70,12 @@ window.docentChanged = () => listeners.forEach((listener) => listener());
 const picks = new Map<string, string>();
 
 async function fixture(): Promise<Fixture> {
-  window.docentFixture ??= (await (await fetch('/fixture.json')).json()) as Fixture;
+  if (!window.docentFixture) {
+    const loaded = (await (await fetch('/fixture.json')).json()) as Fixture;
+    // A test may have installed its own fixture while this one was on its way. Assigning after the wait would put
+    // the stock one back over it, so the one already there wins.
+    window.docentFixture ??= loaded;
+  }
   return window.docentFixture;
 }
 

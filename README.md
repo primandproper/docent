@@ -1,22 +1,58 @@
+<p align="center">
+  <img src="build/appicon.png" width="128" alt="The Docent app icon">
+</p>
+
 # Docent
 
-A native macOS app for walking guided tours of code. Tours are
-[CodeTour](https://github.com/microsoft/codetour)-compatible `.tour` files; Docent reads them unchanged and adds
-optional extension fields on top. The full design is in [docs/design.md](docs/design.md).
+[![CI](https://github.com/primandproper/docent/actions/workflows/ci.yaml/badge.svg)](https://github.com/primandproper/docent/actions/workflows/ci.yaml)
+[![Release](https://img.shields.io/github/v/release/primandproper/docent)](https://github.com/primandproper/docent/releases/latest)
+
+A native macOS app for walking guided tours of code: a narrative on one side, the code it is about on the other, and
+a map of the system showing where you are. A tour can cross several repos, and Docent tells you when the code has
+moved on since the tour was written.
+
+Tours are [CodeTour](https://github.com/microsoft/codetour)-compatible `.tour` files. Docent reads them unchanged and
+adds optional extension fields on top. The full design is in [docs/design.md](docs/design.md).
+
+## Install
+
+With [Homebrew](https://brew.sh), on macOS 12 or later (Apple silicon or Intel):
 
 ```sh
-docent .                            # open a folder: a repo, its .tours, or any folder of tours
-docent open <tour> --step <id>      # open one tour at a step
-docent new cache-invalidation       # scaffold a tour, a map and a body folder
-docent resolve <tour> --step <id>   # print the code a step's anchor lands on
-docent validate --strict --json     # check tours against the schema and the code
-docent stamp --hashes <tour>        # record the commits a tour is correct against
-docent review <tour> --name <you>   # vouch for a tour you have walked
-docent stale --json                 # tours the code has moved away from, with diffs
-docent fmt                          # canonical formatting
-docent guide                        # the authoring guide, written for an agent to follow
-docent doctor                       # what Docent sees: config, repos, editors, git
+brew install --cask primandproper/tap/docent
 ```
+
+That installs `Docent.app` and puts the `docent` command on your path: they are the same binary.
+
+To update:
+
+```sh
+brew update && brew upgrade --cask docent
+```
+
+To remove it:
+
+```sh
+brew uninstall --cask docent         # add --zap to also delete its config and logs
+```
+
+Or download the signed, notarized app from the
+[latest release](https://github.com/primandproper/docent/releases/latest).
+
+## Quick start
+
+```sh
+cd ~/work/some-repo
+docent .                  # open the tours in this folder
+docent new first-tour     # or scaffold one: a tour, a map and a folder for step bodies
+docent validate --strict  # check it against the schema and the code
+```
+
+In the app, `j` and `k` move between steps, `/` searches the tours, `g` goes to a step by number, and `m` shows or
+hides the system map.
+
+To have an agent write a tour, give it `docent guide`: the authoring guide, written for an agent to follow. `skill/`
+has the same guide as an agent skill, and an `AGENTS.md` snippet.
 
 ## What it does
 
@@ -34,10 +70,30 @@ docent doctor                       # what Docent sees: config, repos, editors, 
   bodies; four animated visuals (sequence, flow, state, timeline) declared as data.
 - **Links out.** Typed link cards with variables, permalinks at the exact commit, and open-in-editor with per-file
   rules.
+- **Says what a feature flag is doing now.** A `flag` card shows a LaunchDarkly flag's live status: on or off, each
+  rule in the order it is evaluated, and what it serves. It needs a token you store yourself; see
+  [Feature flags](#feature-flags).
 - **Is safe to point at a stranger's tour.** Tours can't run code, reads are confined to each repo, and the only
   things Docent ever does to a repo are a `git fetch` or `git clone` you confirm.
 
-Agents write tours with `docent guide`; `skill/` has the same guide as an agent skill and an `AGENTS.md` snippet.
+## Commands
+
+With no arguments, or a folder, `docent` opens the app. A subcommand runs headless.
+
+```sh
+docent .                            # open a folder: a repo, its .tours, or any folder of tours
+docent open <tour> --step <id>      # open one tour at a step
+docent new cache-invalidation       # scaffold a tour, a map and a body folder
+docent resolve <tour> --step <id>   # print the code a step's anchor lands on
+docent validate --strict --json     # check tours against the schema and the code
+docent stamp --hashes <tour>        # record the commits a tour is correct against
+docent review <tour> --name <you>   # vouch for a tour you have walked
+docent stale --json                 # tours the code has moved away from, with diffs
+docent fmt                          # canonical formatting
+docent guide                        # the authoring guide, written for an agent to follow
+docent integrations                 # LaunchDarkly: is it on, and store or remove its token
+docent doctor                       # what Docent sees: config, repos, editors, integrations, git
+```
 
 ## Configuration
 
@@ -61,6 +117,35 @@ Agents write tours with `docent guide`; `skill/` has the same guide as an agent 
 ```
 
 Custom editors are only read from the user config.
+
+### Feature flags
+
+A tour can name a LaunchDarkly flag, and Docent shows what it is doing. Storing a token is what turns this on:
+
+```sh
+docent integrations set launchdarkly   # prompts for the token and keeps it in the Keychain
+docent integrations                    # is it on, and where the token came from
+docent integrations remove launchdarkly
+```
+
+Use an access token with the read-only Reader role. `DOCENT_LAUNCHDARKLY_TOKEN` in the environment is used ahead of
+the stored one. Then say which project and environment to read, in either config file:
+
+```jsonc
+{
+  "integrations": {
+    "launchdarkly": {
+      "project": "default",
+      "environment": "{{env}}", // follows the tour's env variable
+      "environments": { "prod": "production", "staging": "test" } // where the names differ
+    }
+  }
+}
+```
+
+A tour only ever supplies a flag's key. Where the request goes and the token it carries come from you: `host` is
+read only from your own config, never from a `docent.json` that arrived with a repo. With no token, nothing reaches
+the network.
 
 ## Development
 
