@@ -19,6 +19,33 @@ export interface Anchor {
 }
 
 /**
+ * Change is one entry of a plan's `changes`: a unit of proposed work, the
+ * size of one pull request, in one repo.
+ */
+export interface Change {
+    "name": string;
+    "repo": string;
+    "title": string;
+    "description": string;
+
+    /**
+     * Patch is a file in git's diff format, relative to the tour file.
+     */
+    "patch": string;
+
+    /**
+     * Landed is the commit or pull request the change went in with, once
+     * it has.
+     */
+    "landed": string;
+
+    /**
+     * DependsOn names the changes this one is laid over.
+     */
+    "dependsOn": string[] | null;
+}
+
+/**
  * GeneratedBy records the provenance of an AI-drafted tour.
  */
 export interface GeneratedBy {
@@ -118,6 +145,17 @@ export interface Step {
      */
     "transition": string;
     "ref": string;
+
+    /**
+     * Change names the change of a plan the step is about. Its code is
+     * then read as that change leaves it.
+     */
+    "change": string;
+
+    /**
+     * Side is "before" to read the code as it is before the step's change.
+     */
+    "side": string;
     "contentHash": string;
     "anchors": Anchor[] | null;
     "mapFocus": string[] | null;
@@ -146,7 +184,17 @@ export interface Tour {
     "description": string;
     "ref": string;
     "nextTour": string;
+
+    /**
+     * Kind is "plan" for a tour of proposed changes, or "".
+     */
+    "kind": string;
     "repos": Repo[] | null;
+
+    /**
+     * Changes are a plan's proposed changes, in the order written.
+     */
+    "changes": Change[] | null;
     "vars": Var[] | null;
     "tags": string[] | null;
     "reviewedBy": Review[] | null;

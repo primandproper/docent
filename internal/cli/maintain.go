@@ -13,6 +13,7 @@ import (
 
 	"github.com/primandproper/docent/internal/anchor"
 	"github.com/primandproper/docent/internal/core"
+	"github.com/primandproper/docent/internal/diag"
 	"github.com/primandproper/docent/internal/orderedjson"
 	"github.com/primandproper/docent/internal/stamp"
 	"github.com/primandproper/docent/internal/tour"
@@ -427,6 +428,19 @@ func staleness(ctx context.Context, services *core.Core, path string, maxCommits
 
 	if notOK > 0 {
 		entry.Reasons = append(entry.Reasons, fmt.Sprintf("%s resolve cleanly", pluralVerb(notOK, "anchor", "doesn't", "don't")))
+	}
+
+	changes, err := services.Walker.Changes(ctx, t)
+	if err != nil {
+		return nil, fmt.Errorf("applying the changes of %s: %w", path, err)
+	}
+
+	for i := range changes {
+		for j := range changes[i].Problems {
+			if code := changes[i].Problems[j].Code; code == diag.CodePlanStale || code == diag.CodePlanPatchConflict {
+				entry.Reasons = append(entry.Reasons, changes[i].Problems[j].Detail)
+			}
+		}
 	}
 
 	if len(entry.Reasons) == 0 {

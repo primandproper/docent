@@ -104,7 +104,8 @@ export enum Code {
     CodeRefFallback = "ref-fallback",
 
     /**
-     * CodeRepoUnknown: a step names a repo the tour's `repos` doesn't define.
+     * CodeRepoUnknown: a step, or a plan's change, names a repo the tour's
+     * `repos` doesn't define.
      */
     CodeRepoUnknown = "repo-unknown",
 
@@ -187,6 +188,51 @@ export enum Code {
      * `project` has characters a key can't have.
      */
     CodeFlagKeyInvalid = "flag-key-invalid",
+
+    /**
+     * CodePlanChangeUnknown: a step's `change` names a change the plan's
+     * `changes` doesn't define.
+     */
+    CodePlanChangeUnknown = "plan-change-unknown",
+
+    /**
+     * CodePlanPatchMissing: a change's `patch` file doesn't exist or can't be read.
+     */
+    CodePlanPatchMissing = "plan-patch-missing",
+
+    /**
+     * CodePlanPatchInvalid: a change's `patch` isn't a patch in git's diff format.
+     */
+    CodePlanPatchInvalid = "plan-patch-invalid",
+
+    /**
+     * CodePlanPatchConflict: a change's patch doesn't apply, to the code at
+     * the tracked ref or to the code the plan was written against.
+     */
+    CodePlanPatchConflict = "plan-patch-conflict",
+
+    /**
+     * CodePlanStale: a change's patch applies to the code the plan was
+     * written against, but no longer to the code at the tracked ref.
+     */
+    CodePlanStale = "plan-stale",
+
+    /**
+     * CodePlanDependencyUnknown: a change's `dependsOn` names a change the
+     * plan doesn't define.
+     */
+    CodePlanDependencyUnknown = "plan-dependency-unknown",
+
+    /**
+     * CodePlanDependencyCycle: changes depend on each other in a loop.
+     */
+    CodePlanDependencyCycle = "plan-dependency-cycle",
+
+    /**
+     * CodePlanOrderAmbiguous: two changes touch the same file and neither
+     * depends on the other, so the plan doesn't say which goes first.
+     */
+    CodePlanOrderAmbiguous = "plan-order-ambiguous",
 };
 
 /**

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/primandproper/docent/internal/anchor"
+	"github.com/primandproper/docent/internal/diag"
 	"github.com/primandproper/docent/internal/tour"
 	"github.com/primandproper/docent/internal/walk"
 )
@@ -62,12 +63,32 @@ func (e *DriftError) Error() string {
 // be resolved at all as missing.
 func StatusOf(step *walk.Step) anchor.Status {
 	switch {
+	case planBroken(step) != "":
+		return planBroken(step)
 	case step.Anchor != nil:
 		return step.Anchor.Location.Status
 	case step.Problem != "":
 		return anchor.StatusMissing
 	default:
 		return anchor.StatusOK
+	}
+}
+
+// planBroken says how far a step's change is from applying to the code at
+// the ref, when it doesn't: a new stamp there would leave its patch with
+// nothing to apply to.
+func planBroken(step *walk.Step) anchor.Status {
+	if step.Plan == nil {
+		return ""
+	}
+
+	switch step.Plan.Problem {
+	case diag.CodePlanStale:
+		return anchor.StatusChanged
+	case diag.CodePlanPatchConflict, diag.CodePlanPatchMissing, diag.CodePlanPatchInvalid, diag.CodePlanChangeUnknown:
+		return anchor.StatusMissing
+	default:
+		return ""
 	}
 }
 
@@ -109,7 +130,23 @@ func Apply(ctx context.Context, walker walk.Walker, t *tour.Tour, opts *Options)
 		steps[i] = step
 	}
 
-	if drifted := Drifted(t, steps); len(drifted) > 0 && !opts.Force {
+	drifted := Drifted(t, steps)
+
+	// A change no step is about can be stale too.
+	changes, err := walker.Changes(ctx, t)
+	if err != nil {
+		return nil, err
+	}
+
+	for i := range changes {
+		for j := range changes[i].Problems {
+			if code := changes[i].Problems[j].Code; code == diag.CodePlanStale || code == diag.CodePlanPatchConflict {
+				drifted = append(drifted, fmt.Sprintf("  %-10s change %s", code, changes[i].Name))
+			}
+		}
+	}
+
+	if len(drifted) > 0 && !opts.Force {
 		return nil, &DriftError{Anchors: drifted}
 	}
 
@@ -118,9 +155,9 @@ func Apply(ctx context.Context, walker walk.Walker, t *tour.Tour, opts *Options)
 	for i := range t.Repos {
 		repo := &t.Repos[i]
 
-		state, err := walker.Repo(ctx, t, repo.Name)
-		if err != nil {
-			return nil, err
+		state, repoErr := walker.Repo(ctx, t, repo.Name)
+		if repoErr != nil {
+			return nil, repoErr
 		}
 
 		switch {
@@ -159,6 +196,11 @@ func Apply(ctx context.Context, walker walk.Walker, t *tour.Tour, opts *Options)
 }
 
 func hashOf(step *walk.Step, hashes bool) string {
+	// Planned code isn't in any commit, so there is nothing a hash could hold it to.
+	if step.Plan != nil && step.Plan.Side != "" {
+		return ""
+	}
+
 	if res := step.Anchor; hashes && res != nil && res.Content != nil {
 		return anchor.Hash(anchor.SplitLines(res.Content), res.Location.Range)
 	}

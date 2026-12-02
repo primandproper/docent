@@ -41,36 +41,24 @@ type (
 
 	// Step is one step resolved against the code.
 	Step struct {
-		_ struct{}
-		// Anchor is set for file steps.
-		Anchor *anchor.Resolution
-		Kind   Kind
-		// Root is the directory Path is relative to.
-		Root string
-		// Path is the step's file or directory.
-		Path string
-		// Readme is the directory's README, for directory steps that have one.
-		Readme string
-		// Problem and Detail say why a directory couldn't be listed.
-		Problem diag.Code
-		Detail  string
-		// Ref is what the step's code is being read at.
-		Ref *Ref
-		// Repo is the logical repo the step lives in, or "" for the tour's own root.
-		Repo string
-		// Body is the step's Markdown body file, when it has one.
-		Body string
-		// BodyProblem and BodyDetail say why a body file couldn't be read.
-		BodyProblem diag.Code
-		BodyDetail  string
-		// Entries are the directory's children, for directory steps.
-		Entries []gitsrc.Entry
-		// CloneCommand would fetch the step's repo, when it isn't checked out.
+		_            struct{}
+		Anchor       *anchor.Resolution
+		Plan         *Plan
+		Ref          *Ref
+		Path         string
+		BodyProblem  diag.Code
+		Problem      diag.Code
+		Detail       string
+		Root         string
+		Repo         string
+		Body         string
+		Readme       string
+		BodyDetail   string
+		Kind         Kind
 		CloneCommand []string
-		// Links are the step's link cards, expanded.
-		Links []links.Card
-		// Extras are the step's additional anchors, shown as tabs.
-		Extras []Extra
+		Links        []links.Card
+		Extras       []Extra
+		Entries      []gitsrc.Entry
 	}
 
 	// Extra is one of a step's additional anchors, resolved.
@@ -106,6 +94,9 @@ type (
 		// Home names the repo, among those the tour describes, that the tour
 		// file itself lives in, or "" when it lives in none of them.
 		Home(ctx context.Context, t *tour.Tour) string
+		// Changes reports where each change of a plan stands: what it touches,
+		// and whether its patch applies. It is empty for any other tour.
+		Changes(ctx context.Context, t *tour.Tour) ([]ChangeState, error)
 		// Map loads the tour's system map and lists what it defines. It
 		// returns nil for a tour without one.
 		Map(ctx context.Context, t *tour.Tour) *Map
@@ -219,6 +210,14 @@ func (w *walker) Step(ctx context.Context, t *tour.Tour, index int) (*Step, erro
 	}
 
 	s := &t.Steps[index]
+
+	// A step about a change is in that change's repo unless it says otherwise.
+	if c := t.ChangeNamed(s.Change); c != nil && s.Repo == "" {
+		inRepo := *s
+		inRepo.Repo = c.Repo
+		s = &inRepo
+	}
+
 	out := &Step{Kind: KindOf(s), Root: t.Root, Repo: s.Repo, Links: make([]links.Card, 0, len(s.Links))}
 	logger := w.logger.WithValues(map[string]any{"tour": t.Path, "step": index})
 
@@ -250,6 +249,7 @@ func (w *walker) Step(ctx context.Context, t *tour.Tour, index int) (*Step, erro
 		pseudo := &tour.Step{
 			Repo: a.Repo, File: a.File, Line: a.Line, Pattern: a.Pattern,
 			Selection: a.Selection, ContentHash: a.ContentHash, Ref: s.Ref,
+			Change: s.Change, Side: s.Side,
 		}
 		if pseudo.Repo == "" {
 			pseudo.Repo = s.Repo
@@ -288,8 +288,19 @@ func (w *walker) code(ctx context.Context, t *tour.Tour, s *tour.Step, out *Step
 	case problem != "":
 		out.Problem, out.Detail = problem, detail
 	case out.Kind == KindFile:
-		if out.Anchor, err = w.file(ctx, s, repo, out); err != nil {
-			return fmt.Errorf("resolving anchor: %w", err)
+		shown := false
+
+		// A step of a plan reads its file as its change leaves it.
+		if s.Change != "" && s.Ref == "" {
+			if shown, err = w.planned(ctx, t, s, repo, out); err != nil {
+				return fmt.Errorf("applying change %q: %w", s.Change, err)
+			}
+		}
+
+		if !shown {
+			if out.Anchor, err = w.file(ctx, s, repo, out); err != nil {
+				return fmt.Errorf("resolving anchor: %w", err)
+			}
 		}
 
 		out.Path = out.Anchor.File

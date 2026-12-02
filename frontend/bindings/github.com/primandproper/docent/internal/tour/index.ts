@@ -3,6 +3,7 @@
 
 export type {
     Anchor,
+    Change,
     GeneratedBy,
     Link,
     Map,

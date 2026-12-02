@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	tourExtensionFields = []string{"repos", "vars", "map", "tags", "generatedBy", "reviewedBy"}
-	stepExtensionFields = []string{"id", "repo", "body", "anchors", "mapFocus", "links", "visual", "layout", "transition", "ref", "contentHash"}
+	tourExtensionFields = []string{"repos", "vars", "map", "tags", "generatedBy", "reviewedBy", "changes"}
+	stepExtensionFields = []string{"id", "repo", "body", "anchors", "mapFocus", "links", "visual", "layout", "transition", "ref", "contentHash", "change", "side"}
 )
 
 // Parse turns the bytes of a tour file into a Tour plus whatever is wrong with
@@ -150,6 +150,22 @@ func decodeTourExtensions(t *Tour, doc *orderedjson.Value) {
 	}
 
 	t.Tags = strs(doc, "tags")
+	t.Kind = str(doc, "kind")
+
+	// Changes are only a plan's: without `kind` they are kept and not read.
+	if t.Kind == KindPlan {
+		for _, m := range members(doc, "changes") {
+			t.Changes = append(t.Changes, Change{
+				Name:        m.Key,
+				Repo:        str(m.Value, "repo"),
+				Title:       str(m.Value, "title"),
+				Description: str(m.Value, "description"),
+				Patch:       str(m.Value, "patch"),
+				Landed:      str(m.Value, "landed"),
+				DependsOn:   strs(m.Value, "dependsOn"),
+			})
+		}
+	}
 
 	if g := doc.Get("generatedBy"); g != nil && g.Kind == orderedjson.KindObject {
 		t.GeneratedBy = &GeneratedBy{Agent: str(g, "agent"), Model: str(g, "model"), At: str(g, "at")}
@@ -168,6 +184,8 @@ func decodeStepExtensions(step *Step, raw *orderedjson.Value) {
 	step.Transition = str(raw, "transition")
 	step.Ref = str(raw, "ref")
 	step.ContentHash = str(raw, "contentHash")
+	step.Change = str(raw, "change")
+	step.Side = str(raw, "side")
 	step.MapFocus = strs(raw, "mapFocus")
 
 	for _, a := range elems(raw, "anchors") {

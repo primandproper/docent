@@ -3,10 +3,17 @@
 
 export {
     Kind,
+    PlanBase,
     RefKind
 } from "./models.js";
 
 export type {
+    ChangeFile,
+    ChangeProblem,
+    ChangeState,
+    Ghost,
+    Plan,
     Ref,
-    RepoState
+    RepoState,
+    Span
 } from "./models.js";

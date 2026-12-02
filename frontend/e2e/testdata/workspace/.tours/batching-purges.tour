@@ -1,0 +1,78 @@
+{
+  "$schema": "https://raw.githubusercontent.com/primandproper/docent/main/schema/tour.v1.json",
+  "docent": 1,
+  "kind": "plan",
+  "title": "Batching purges",
+  "description": "A plan: send one invalidation for every item written in the same window, instead of one each.",
+  "repos": {
+    "api": { "remote": "git@github.com:acme/api.git", "ref": "main" },
+    "worker": { "remote": "git@github.com:acme/worker.git", "ref": "main" }
+  },
+  "changes": {
+    "api-batch": {
+      "repo": "api",
+      "title": "Collect ids into one message",
+      "patch": "batching-purges/api-batch.patch"
+    },
+    "worker-batch": {
+      "repo": "worker",
+      "title": "Purge a batch of ids",
+      "patch": "batching-purges/worker-batch.patch",
+      "dependsOn": ["api-batch"]
+    },
+    "worker-metrics": {
+      "repo": "worker",
+      "title": "Count how large batches are",
+      "patch": "batching-purges/worker-metrics.patch",
+      "dependsOn": ["worker-batch"]
+    }
+  },
+  "steps": [
+    {
+      "id": "why",
+      "title": "Why batch",
+      "description": "A bulk import writes thousands of items, and today each one enqueues its own invalidation. Nothing in this tour has been written yet: it is the plan, as three pull requests across two repos."
+    },
+    {
+      "id": "today",
+      "title": "Today: one message per write",
+      "change": "api-batch",
+      "side": "before",
+      "file": "internal/http/items.go",
+      "pattern": "h\\.queue\\.Enqueue",
+      "description": "This is the call the first change removes."
+    },
+    {
+      "id": "add",
+      "title": "The handler hands the id to a batcher",
+      "change": "api-batch",
+      "file": "internal/http/items.go",
+      "pattern": "h\\.batcher\\.Add",
+      "description": "The handler no longer waits on the queue."
+    },
+    {
+      "id": "batcher",
+      "title": "The batcher",
+      "change": "api-batch",
+      "file": "internal/http/batcher.go",
+      "pattern": "^func \\(b \\*Batcher\\) Add",
+      "description": "A new file. The first id of a window starts its timer."
+    },
+    {
+      "id": "purge-batch",
+      "title": "The worker purges every id in the message",
+      "change": "worker-batch",
+      "file": "src/purge.ts",
+      "pattern": "for \\(const id of message\\.ids\\)",
+      "description": "The retry now covers the whole batch."
+    },
+    {
+      "id": "metrics",
+      "title": "Then count the batch sizes",
+      "change": "worker-metrics",
+      "file": "src/purge.ts",
+      "pattern": "metrics\\.count",
+      "description": "A later pull request, laid over the one before: the loop above is already there."
+    }
+  ]
+}

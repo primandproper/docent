@@ -100,12 +100,33 @@
             "$ref": "#/$defs/review"
           }
         },
+        "kind": {
+          "description": "plan: the tour proposes changes that haven't been made, each as a patch under `changes`.",
+          "enum": [
+            "plan"
+          ]
+        },
+        "changes": {
+          "description": "A plan's proposed changes, by name. Each is the size of one pull request, in one repo.",
+          "type": "object",
+          "propertyNames": {
+            "$ref": "#/$defs/name"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/change"
+          }
+        },
         "steps": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/docentStep"
           }
         }
+      },
+      "dependentRequired": {
+        "changes": [
+          "kind"
+        ]
       }
     },
     "docentStep": {
@@ -168,6 +189,17 @@
         "contentHash": {
           "type": "string",
           "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "change": {
+          "description": "The change of a plan this step is about. The step's code is read as that change leaves it.",
+          "$ref": "#/$defs/name"
+        },
+        "side": {
+          "description": "before: read the code as it is before the step's change, to point at something the change removes.",
+          "enum": [
+            "before",
+            "after"
+          ]
         }
       }
     },
@@ -247,6 +279,44 @@
         "subdir": {
           "description": "A directory inside the repo that step paths are relative to.",
           "type": "string"
+        }
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": [
+        "repo",
+        "title",
+        "patch"
+      ],
+      "properties": {
+        "repo": {
+          "description": "The repo the change is made in: a key of `repos`.",
+          "$ref": "#/$defs/name"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "patch": {
+          "description": "A patch in git's diff format (what `git diff` prints), relative to the tour file.",
+          "type": "string",
+          "minLength": 1
+        },
+        "dependsOn": {
+          "description": "The changes this one is laid over. Its patch is written against the code as they leave it.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "landed": {
+          "description": "The commit or pull request the change went in with, once it has.",
+          "type": "string",
+          "minLength": 1
         }
       }
     },

@@ -40,22 +40,21 @@ type (
 	// resolvedStep is the shape of `docent resolve --json`, one per step. It
 	// is a stable contract, like validate's.
 	resolvedStep struct {
-		_ struct{} `json:"-"`
-		// Step is the step's id, or "#N".
-		Step string    `json:"step"`
-		Kind walk.Kind `json:"kind"`
-		Repo string    `json:"repo"`
-		// Root is the directory Path is relative to on this machine.
-		Root    string        `json:"root"`
-		Path    string        `json:"path"`
-		Status  anchor.Status `json:"status"`
-		Problem string        `json:"problem"`
-		Detail  string        `json:"detail"`
-		// Lines is the anchored code with a little context.
-		Lines []resolvedLine `json:"lines"`
-		Range anchor.Range   `json:"range"`
-		// Number is the step's position, counting from one.
-		Number int `json:"number"`
+		_       struct{}       `json:"-"`
+		Status  anchor.Status  `json:"status"`
+		Detail  string         `json:"detail"`
+		Repo    string         `json:"repo"`
+		Root    string         `json:"root"`
+		Path    string         `json:"path"`
+		Step    string         `json:"step"`
+		Problem string         `json:"problem"`
+		Kind    walk.Kind      `json:"kind"`
+		Base    string         `json:"base"`
+		Side    string         `json:"side"`
+		Change  string         `json:"change"`
+		Lines   []resolvedLine `json:"lines"`
+		Range   anchor.Range   `json:"range"`
+		Number  int            `json:"number"`
 	}
 )
 
@@ -305,6 +304,15 @@ func describe(t *tour.Tour, index int, step *walk.Step, withLines bool) resolved
 		out.Status, out.Problem, out.Detail = anchor.StatusMissing, string(step.Problem), step.Detail
 	}
 
+	if p := step.Plan; p != nil {
+		out.Change, out.Side, out.Base = p.Change, p.Side, string(p.Base)
+
+		// What is wrong with the change matters more than an anchor that is fine.
+		if p.Problem != "" && out.Problem == "" {
+			out.Problem, out.Detail = string(p.Problem), p.Detail
+		}
+	}
+
 	if step.BodyProblem != "" && out.Problem == "" {
 		out.Problem, out.Detail = string(step.BodyProblem), step.BodyDetail
 	}
@@ -383,6 +391,10 @@ func printDetail(b *strings.Builder, r *resolvedStep) {
 	}
 
 	b.WriteByte('\n')
+
+	if r.Side != "" {
+		fmt.Fprintf(b, "planned: %s change %s, applied to the %s\n", r.Side, r.Change, r.Base)
+	}
 
 	if r.Detail != "" {
 		fmt.Fprintf(b, "%s\n", r.Detail)

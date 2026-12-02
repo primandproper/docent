@@ -27,7 +27,14 @@ export type {
   VarView,
 } from '../../bindings/github.com/primandproper/docent/internal/app';
 export type { Editor, Result as EditorResult } from '../../bindings/github.com/primandproper/docent/internal/editor';
-export type { RepoState, Ref } from '../../bindings/github.com/primandproper/docent/internal/walk';
+export type {
+  ChangeState,
+  Ghost,
+  Plan,
+  RepoState,
+  Ref,
+  Span,
+} from '../../bindings/github.com/primandproper/docent/internal/walk';
 export type { Card } from '../../bindings/github.com/primandproper/docent/internal/links';
 export type { Location, Range } from '../../bindings/github.com/primandproper/docent/internal/anchor';
 export type { Diagnostic } from '../../bindings/github.com/primandproper/docent/internal/diag';

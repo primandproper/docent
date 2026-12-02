@@ -1,0 +1,24 @@
+diff --git a/src/purge.ts b/src/purge.ts
+index ebb6630..c798b31 100644
+--- a/src/purge.ts
++++ b/src/purge.ts
+@@ -5,14 +5,16 @@ import type { Invalidate } from './messages';
+ 
+ const MAX_ATTEMPTS = 5;
+ 
+-/** Evicts every cache entry for an item, retrying with backoff. */
++/** Evicts every cache entry for a batch of items, retrying with backoff. */
+ export async function purge(message: Invalidate): Promise<void> {
+   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+     try {
+-      await cache.purge(`/items/${message.id}`);
++      for (const id of message.ids) {
++        await cache.purge(`/items/${id}`);
++      }
+       return;
+     } catch (err) {
+-      log.warn('purge failed', { attempt, id: message.id });
++      log.warn('purge failed', { attempt, ids: message.ids });
+       if (attempt === MAX_ATTEMPTS) {
+         throw err;
+       }

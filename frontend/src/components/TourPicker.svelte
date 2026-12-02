@@ -157,6 +157,9 @@
                   >
                     <span class="line">
                       <span class="title">{tour.title}</span>
+                      {#if tour.plan}
+                        <span class="badge plan">Plan</span>
+                      {/if}
                       {#if tour.unreviewed}
                         <span class="badge amber">Unreviewed draft</span>
                       {/if}
@@ -374,6 +377,12 @@
     background: var(--hover);
     color: var(--muted);
     white-space: nowrap;
+  }
+
+  .badge.plan {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
   }
 
   .badge.amber {

@@ -1,0 +1,73 @@
+diff --git a/internal/http/batcher.go b/internal/http/batcher.go
+new file mode 100644
+index 0000000..279c5b5
+--- /dev/null
++++ b/internal/http/batcher.go
+@@ -0,0 +1,36 @@
++package http
++
++import (
++	"context"
++	"sync"
++	"time"
++)
++
++// Batcher collects the ids written in one window and enqueues them together.
++type Batcher struct {
++	queue  Queue
++	window time.Duration
++	mu     sync.Mutex
++	ids    []string
++}
++
++// Add records an id to evict. The first id of a window starts its timer.
++func (b *Batcher) Add(id string) {
++	b.mu.Lock()
++	defer b.mu.Unlock()
++
++	b.ids = append(b.ids, id)
++	if len(b.ids) == 1 {
++		time.AfterFunc(b.window, b.flush)
++	}
++}
++
++// flush enqueues everything the window collected as one message.
++func (b *Batcher) flush() {
++	b.mu.Lock()
++	ids := b.ids
++	b.ids = nil
++	b.mu.Unlock()
++
++	_ = b.queue.Enqueue(context.Background(), Invalidate{IDs: ids})
++}
+diff --git a/internal/http/items.go b/internal/http/items.go
+index db46f9b..151375d 100644
+--- a/internal/http/items.go
++++ b/internal/http/items.go
+@@ -7,8 +7,9 @@ import (
+ 
+ // Handler serves the items API.
+ type Handler struct {
+-	store Store
+-	queue Queue
++	store   Store
++	queue   Queue
++	batcher *Batcher
+ }
+ 
+ // GetItem returns one item.
+@@ -36,11 +37,9 @@ func (h *Handler) UpdateItem(w http.ResponseWriter, r *http.Request) {
+ 	}
+ 
+ 	// The write is durable before the eviction is requested, so a crash here
+-	// leaves a stale cache entry, never a lost write.
+-	if err := h.queue.Enqueue(r.Context(), Invalidate{ID: item.ID}); err != nil {
+-		http.Error(w, err.Error(), http.StatusInternalServerError)
+-		return
+-	}
++	// leaves a stale cache entry, never a lost write. The batcher sends one
++	// message for every item written in the same window.
++	h.batcher.Add(item.ID)
+ 
+ 	w.WriteHeader(http.StatusNoContent)
+ }

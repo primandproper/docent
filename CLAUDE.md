@@ -22,6 +22,8 @@ product design and the source of truth for what gets built; milestones M0 to M6 
 - `internal/walk`: resolves a step against the code: which repo, which ref (`refs.go`), where in the file, plus
   the system map and each repo's state. The app and every CLI command go through it; keep it that way so they
   can't disagree.
+- `internal/plan`: a plan's patches. `ParsePatch` reads git's diff format and `Build` applies changes in dependency
+  order, strictly and in memory. It never runs git and never writes: `walk` gives it a reader for the code underneath.
 - `internal/mermaid`: a tolerant flowchart reader, only to check `mapFocus` ids.
 - `internal/visual`: validates animated visuals and scans Markdown for `docent-*` fences.
 - `internal/stamp`: `Apply` moves a tour's stamps and records a review. `docent stamp`, `docent review` and the
@@ -93,6 +95,10 @@ make test_e2e ARGS=--ui # browser tests only
   it has stayed on screen (`READ_AFTER_MS`), but `Service` keeps the count and is what refuses: it resets when the
   tour file changes or the working-tree toggle flips, and it is never saved.
 - A step's code is read at its ref's commit, never from the checkout, unless the working-tree toggle is on.
+- A step of a plan (`kind: plan`) that names a `change` reads its file as that change leaves it: the code at the ref
+  with the patches of the change and everything it depends on applied (`walk/plan.go`). The ref is tried first and the
+  stamp second (`plan-stale`). A patch is displayed and nothing else: it is never applied to disk. Planned lines the
+  file doesn't have ("ghosts") are drawn without line numbers so they can't be taken for real code.
 - The system map can be popped out into a second window (`/#map`, `MapWindow.svelte`). That window holds no state:
   the main window tells it what to draw and it sends keys and clicks back (`MapMessage` in `api.ts`), so the tour is
   only ever in one `Session`. `MapDiagram.svelte` is the map wherever it is shown.
