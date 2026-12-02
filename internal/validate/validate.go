@@ -97,6 +97,13 @@ func (v *validator) Tour(ctx context.Context, path string) ([]diag.Diagnostic, e
 		diags = append(diags, d)
 	}
 
+	changes, err := v.walker.Changes(ctx, t)
+	if err != nil {
+		return nil, observability.PrepareAndLogError(err, logger, span, "applying the plan's changes")
+	}
+
+	diags = append(diags, planDiagnostics(t, changes)...)
+
 	var refs []tourRef
 
 	for i := range t.Steps {
@@ -107,6 +114,14 @@ func (v *validator) Tour(ctx context.Context, path string) ([]diag.Diagnostic, e
 
 		if d, found := stepDiagnostic(t, i, step); found {
 			diags = append(diags, d)
+		}
+
+		if step.Plan != nil && step.Plan.Problem == diag.CodePlanChangeUnknown {
+			diags = append(diags, diag.Diagnostic{
+				File: t.Path, Pointer: diag.Pointer("steps", i, "change"), Step: t.StepLabel(i),
+				Severity: diag.SeverityError, Code: step.Plan.Problem, Message: step.Plan.Detail,
+				Hint: "Name a change under the tour's `changes`, which need `\"kind\": \"plan\"` to be read.",
+			})
 		}
 
 		for j := range step.Extras {
@@ -178,6 +193,51 @@ func stepDiagnostic(t *tour.Tour, index int, step *walk.Step) (diag.Diagnostic, 
 	}
 
 	return d, true
+}
+
+// planDiagnostics reports what is wrong with a plan's changes.
+func planDiagnostics(t *tour.Tour, changes []walk.ChangeState) []diag.Diagnostic {
+	var out []diag.Diagnostic
+
+	for i := range changes {
+		for j := range changes[i].Problems {
+			p := &changes[i].Problems[j]
+
+			tokens := []any{"changes", changes[i].Name}
+			if p.Field != "" {
+				tokens = append(tokens, p.Field)
+			}
+
+			d := diag.Diagnostic{
+				File: t.Path, Pointer: diag.Pointer(tokens...),
+				Severity: diag.SeverityError, Code: p.Code, Message: p.Detail,
+			}
+
+			switch p.Code {
+			case diag.CodePlanStale:
+				// The plan still shows, against the code it was written for.
+				d.Severity = diag.SeverityWarning
+				d.Hint = "Rewrite the patch against the current code, then run `docent stamp`."
+			case diag.CodePlanPatchConflict:
+				d.Hint = "A patch must apply exactly, to the repo's ref or its stamp, with every change it depends on applied first. Make it with `git diff`."
+			case diag.CodePlanPatchInvalid:
+				d.Hint = "A patch is what `git diff` prints. Make the edits in a scratch checkout and save the diff; don't write one by hand."
+			case diag.CodePlanDependencyUnknown:
+				d.Pointer = diag.Pointer("changes", changes[i].Name, "dependsOn", p.Index)
+			case diag.CodePlanOrderAmbiguous:
+				d.Hint = "Add one to the other's `dependsOn`, so the plan says which is made first."
+			case diag.CodePlanDependencyCycle:
+				d.Pointer = diag.Pointer("changes", changes[i].Name, "dependsOn")
+			case diag.CodeRepoUnknown:
+				d.Hint = "Add the repo to the tour's `repos`, or fix the name."
+			default:
+			}
+
+			out = append(out, d)
+		}
+	}
+
+	return out
 }
 
 // placement warns about a cross-repo tour kept inside one of its repos.

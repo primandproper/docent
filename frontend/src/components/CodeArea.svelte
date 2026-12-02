@@ -6,6 +6,7 @@
   import type { Excerpt } from '../lib/calls';
   import { playCall } from '../lib/dive';
   import { session } from '../lib/session.svelte';
+  import { planLabel, planProblem, planTitle } from '../lib/plan';
   import { statusLabel, toneOf } from '../lib/status';
   import { basename } from '../lib/steps';
   import CodePane from './CodePane.svelte';
@@ -26,6 +27,13 @@
   const thenText = $derived((then?.lines ?? []).join('\n'));
   const stamp = $derived(session.view?.repos?.find((r) => r.name === shown?.repo)?.stamp.slice(0, 7) ?? 'the stamp');
   const range = $derived(shown?.location.range ?? { startLine: 0, startCol: 0, endLine: 0, endCol: 0 });
+
+  // A step of a plan: what its change does to the code being shown.
+  const plan = $derived(shown?.plan ?? null);
+  const planned = $derived(!!plan && plan.side !== '');
+  const marks = $derived(planned ? (plan?.marks ?? []) : []);
+  const ghosts = $derived(planned ? (plan?.ghosts ?? []) : []);
+  const planIssue = $derived(plan ? planProblem(plan) : null);
 
   /** Whether the code as it was is shown beside the code as it is. */
   let comparing = $state(false);
@@ -266,7 +274,16 @@
       {:else if shown?.ref?.requested && session.view?.workingTree}
         <span class="ref" title="Reading files as they are on disk">working tree</span>
       {/if}
+      {#if plan}
+        <span class="plan" class:real={!planned} title={planTitle(plan)}>{planLabel(plan)}</span>
+        {#if plan.landed}
+          <span class="plan real" title={`This change has landed: ${plan.landed}`}>landed</span>
+        {/if}
+      {/if}
       <span class="spacer"></span>
+      {#if planIssue && plan}
+        <span class="badge {planIssue.tone}" title={plan.detail}>{planIssue.text}</span>
+      {/if}
       {#if then && shown?.content}
         <button class="open" aria-pressed={comparing} onclick={() => (comparing = !comparing)}>Then / Now</button>
       {/if}
@@ -285,7 +302,7 @@
         >Files</button
       >
     {/if}
-    {#if isFile && shown?.content && !session.browsing}
+    {#if isFile && shown?.content && !session.browsing && !plan?.created}
       <span class="split">
         <button class="open" onclick={() => session.openInEditor()} title="Open in your editor (o)"
           >Open in editor</button
@@ -383,7 +400,7 @@
           {/if}
         </div>
       {:else}
-        <CodePane path={shown.path} content={shown.content} {range} />
+        <CodePane path={shown.path} content={shown.content} {range} {marks} {ghosts} side={plan?.side || 'after'} />
       {/if}
     </div>
   </div>
@@ -488,6 +505,22 @@
     border-radius: 999px;
     background: var(--hover);
     font-size: 11px;
+    color: var(--muted);
+  }
+
+  .plan {
+    margin-left: 6px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--green-soft);
+    color: var(--green);
+    font-family: var(--sans);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .plan.real {
+    background: var(--hover);
     color: var(--muted);
   }
 

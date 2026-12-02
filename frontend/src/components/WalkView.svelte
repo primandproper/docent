@@ -20,6 +20,8 @@
   // Only a tour with a map can show one large.
   const mapLarge = $derived(session.mapLarge && session.mapShown && !session.mapPopped && !!session.view?.map);
   const unreviewed = $derived(!!tour?.generatedBy && (tour.reviewedBy ?? []).length === 0);
+  const changes = $derived(session.view?.changes ?? []);
+  const isPlan = $derived(tour?.kind === 'plan');
   const reviewers = $derived((tour?.reviewedBy ?? []).map((review) => review.name));
 
   let showProblems = $state(false);
@@ -30,6 +32,15 @@
     <HistoryNav />
     <button class="back" onclick={() => session.close()} title="Back to tours (Esc)">‹ Tours</button>
     <h1>{tour?.title}</h1>
+    {#if isPlan}
+      <span
+        class="badge plan"
+        title={`None of this has been made. ${changes.map((c) => `${c.name}: ${c.title} (${c.repo})`).join('; ')}`}
+      >
+        Plan · {changes.length}
+        {changes.length === 1 ? 'change' : 'changes'}
+      </span>
+    {/if}
     {#if unreviewed}
       <span class="badge amber">Unreviewed draft</span>
     {:else if reviewers.length > 0}
@@ -221,6 +232,11 @@
     padding: 2px 8px;
     border-radius: 999px;
     white-space: nowrap;
+  }
+
+  .badge.plan {
+    background: var(--accent-soft);
+    color: var(--accent);
   }
 
   .badge.amber {

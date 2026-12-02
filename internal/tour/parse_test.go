@@ -119,6 +119,45 @@ func TestParse(T *testing.T) {
 		test.Eq(t, 3, parsed.Steps[0].Line)
 	})
 
+	T.Run("a plan's changes and its steps' changes are read", func(t *testing.T) {
+		t.Parallel()
+
+		parsed, diags, err := Parse("x.tour", []byte(`{
+			"docent": 1, "title": "t", "kind": "plan",
+			"repos": { "api": { "remote": "git@github.com:acme/api.git" } },
+			"changes": {
+				"emit": { "repo": "api", "title": "Emit events", "patch": "plan/emit.patch", "landed": "3f9c2e1" },
+				"retry": { "repo": "api", "title": "Retry", "description": "why", "patch": "plan/retry.patch", "dependsOn": ["emit"] }
+			},
+			"steps": [{ "id": "a", "description": "d", "change": "retry", "side": "before", "file": "a.go" }]
+		}`))
+		must.NoError(t, err)
+		test.Len(t, 0, diags)
+		test.True(t, parsed.IsPlan())
+		test.Eq(t, []Change{
+			{Name: "emit", Repo: "api", Title: "Emit events", Patch: "plan/emit.patch", Landed: "3f9c2e1"},
+			{Name: "retry", Repo: "api", Title: "Retry", Description: "why", Patch: "plan/retry.patch", DependsOn: []string{"emit"}},
+		}, parsed.Changes)
+		test.Eq(t, "retry", parsed.Steps[0].Change)
+		test.Eq(t, SideBefore, parsed.Steps[0].Side)
+		test.Eq(t, "emit", parsed.ChangeNamed("emit").Name)
+		test.Nil(t, parsed.ChangeNamed("nope"))
+	})
+
+	T.Run("changes need the tour to say it is a plan", func(t *testing.T) {
+		t.Parallel()
+
+		parsed, diags, err := Parse("x.tour", []byte(`{
+			"docent": 1, "title": "t",
+			"changes": { "emit": { "repo": "api", "title": "Emit events", "patch": "plan/emit.patch" } },
+			"steps": []
+		}`))
+		must.NoError(t, err)
+		test.Eq(t, []diag.Code{diag.CodeSchema}, codes(diags))
+		test.False(t, parsed.IsPlan())
+		test.Len(t, 0, parsed.Changes)
+	})
+
 	T.Run("invalid JSON is one diagnostic and no tour", func(t *testing.T) {
 		t.Parallel()
 

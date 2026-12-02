@@ -110,6 +110,8 @@ type (
 		// Unreviewed is set for an AI-drafted tour nobody has vouched for.
 		Unreviewed bool `json:"unreviewed"`
 		IsPrimary  bool `json:"isPrimary"`
+		// Plan is set for a tour of proposed changes.
+		Plan bool `json:"plan"`
 	}
 
 	// StepSummary is what the step rail needs to know about a step.
@@ -147,6 +149,8 @@ type (
 		MapProblem string `json:"mapProblem"`
 		// Repos is where each of the tour's repos stands on this machine.
 		Repos []walk.RepoState `json:"repos"`
+		// Changes is where each change of a plan stands. Empty for any other tour.
+		Changes []walk.ChangeState `json:"changes"`
 		// Review is how far the reader is from being able to vouch for the tour.
 		Review ReviewState `json:"review"`
 		// WorkingTree is set while files are read from disk, not at each ref.
@@ -222,6 +226,9 @@ type (
 		CloneCommand string         `json:"cloneCommand"`
 		Entries      []gitsrc.Entry `json:"entries"`
 		Links        []links.Card   `json:"links"`
+		// Plan is what the step shows of its change, for a step of a plan
+		// that names one.
+		Plan *walk.Plan `json:"plan"`
 		// Anchors are the step's extra code references, shown as tabs.
 		Anchors  []AnchorView    `json:"anchors"`
 		Location anchor.Location `json:"location"`
@@ -234,6 +241,7 @@ type (
 		Ref          *walk.Ref       `json:"ref"`
 		Then         *anchor.Then    `json:"then"`
 		Removed      *gitsrc.Commit  `json:"removed"`
+		Plan         *walk.Plan      `json:"plan"`
 		Label        string          `json:"label"`
 		Repo         string          `json:"repo"`
 		Path         string          `json:"path"`
@@ -495,6 +503,7 @@ func (s *Service) summarize(ctx context.Context, f *folder, path string) (TourSu
 	summary.Description = t.Description
 	summary.Steps = len(t.Steps)
 	summary.IsPrimary = t.IsPrimary
+	summary.Plan = t.IsPlan()
 	summary.Unreviewed = t.GeneratedBy != nil && len(t.ReviewedBy) == 0
 
 	if t.Tags != nil {
@@ -558,6 +567,10 @@ func (s *Service) OpenTour(ctx context.Context, path string) (*TourView, error) 
 
 	if view.Diagnostics == nil {
 		view.Diagnostics = []diag.Diagnostic{}
+	}
+
+	if view.Changes, err = s.svc(path).Walker.Changes(ctx, t); err != nil {
+		return nil, observability.PrepareAndLogError(err, logger, span, "applying the plan's changes")
 	}
 
 	steps := make([]*walk.Step, len(t.Steps))
@@ -639,6 +652,7 @@ func (s *Service) Step(ctx context.Context, path string, index int) (*StepView, 
 	}
 
 	view.Ref = step.Ref
+	view.Plan = step.Plan
 	view.Permalink = s.permalink(ctx, t, step)
 
 	if step.Anchor != nil {
@@ -660,6 +674,7 @@ func (s *Service) Step(ctx context.Context, path string, index int) (*StepView, 
 			Location:     code.Anchor.Location,
 			Then:         code.Anchor.Then,
 			Removed:      code.Anchor.Removed,
+			Plan:         code.Plan,
 			Permalink:    s.permalink(ctx, t, code),
 			CloneCommand: shellJoin(code.CloneCommand),
 		}
@@ -840,6 +855,11 @@ func (s *Service) permalink(ctx context.Context, t *tour.Tour, step *walk.Step) 
 	}
 
 	if step.Anchor != nil && step.Anchor.Content == nil {
+		return ""
+	}
+
+	// Planned code is in no commit, so there is nothing to link to.
+	if step.Plan != nil && step.Plan.Side != "" {
 		return ""
 	}
 

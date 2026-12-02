@@ -1,0 +1,20 @@
+diff --git a/src/purge.ts b/src/purge.ts
+index c798b31..1cc8fb8 100644
+--- a/src/purge.ts
++++ b/src/purge.ts
+@@ -1,6 +1,7 @@
+ import { setTimeout as sleep } from 'node:timers/promises';
+ import { cache } from './cache';
+ import { log } from './log';
++import { metrics } from './metrics';
+ import type { Invalidate } from './messages';
+ 
+ const MAX_ATTEMPTS = 5;
+@@ -12,6 +13,7 @@ export async function purge(message: Invalidate): Promise<void> {
+       for (const id of message.ids) {
+         await cache.purge(`/items/${id}`);
+       }
++      metrics.count('purge.batch_size', message.ids.length);
+       return;
+     } catch (err) {
+       log.warn('purge failed', { attempt, ids: message.ids });

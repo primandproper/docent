@@ -14,6 +14,13 @@ const FormatVersion = 1
 // LinkKindFlag is the kind of card that names a feature flag instead of a URL.
 const LinkKindFlag = "flag"
 
+// KindPlan is the `kind` of a tour that proposes changes instead of
+// describing code that exists.
+const KindPlan = "plan"
+
+// SideBefore is the `side` of a step that points at code a change removes.
+const SideBefore = "before"
+
 // LinkKinds are the kinds of link card.
 var LinkKinds = []string{"grafana", "logs", "traces", "runbook", "pr", "issue", "doc", "url", LinkKindFlag}
 
@@ -30,16 +37,20 @@ type (
 		// Path is the absolute path of the tour file.
 		Path string `json:"path"`
 		// Root is the directory CodeTour-style `file` paths are relative to.
-		Root        string   `json:"root"`
-		Title       string   `json:"title"`
-		Description string   `json:"description"`
-		Ref         string   `json:"ref"`
-		NextTour    string   `json:"nextTour"`
-		Repos       []Repo   `json:"repos"`
-		Vars        []Var    `json:"vars"`
-		Tags        []string `json:"tags"`
-		ReviewedBy  []Review `json:"reviewedBy"`
-		Steps       []Step   `json:"steps"`
+		Root        string `json:"root"`
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		Ref         string `json:"ref"`
+		NextTour    string `json:"nextTour"`
+		// Kind is "plan" for a tour of proposed changes, or "".
+		Kind  string `json:"kind"`
+		Repos []Repo `json:"repos"`
+		// Changes are a plan's proposed changes, in the order written.
+		Changes    []Change `json:"changes"`
+		Vars       []Var    `json:"vars"`
+		Tags       []string `json:"tags"`
+		ReviewedBy []Review `json:"reviewedBy"`
+		Steps      []Step   `json:"steps"`
 		// Format is the `docent` version, or 0 for a plain CodeTour file.
 		Format    int  `json:"format"`
 		IsPrimary bool `json:"isPrimary"`
@@ -53,6 +64,23 @@ type (
 		Ref    string   `json:"ref"`
 		Stamp  string   `json:"stamp"`
 		Subdir string   `json:"subdir"`
+	}
+
+	// Change is one entry of a plan's `changes`: a unit of proposed work, the
+	// size of one pull request, in one repo.
+	Change struct {
+		_           struct{} `json:"-"`
+		Name        string   `json:"name"`
+		Repo        string   `json:"repo"`
+		Title       string   `json:"title"`
+		Description string   `json:"description"`
+		// Patch is a file in git's diff format, relative to the tour file.
+		Patch string `json:"patch"`
+		// Landed is the commit or pull request the change went in with, once
+		// it has.
+		Landed string `json:"landed"`
+		// DependsOn names the changes this one is laid over.
+		DependsOn []string `json:"dependsOn"`
 	}
 
 	// Var is one entry of a tour's `vars`.
@@ -145,8 +173,13 @@ type (
 		Body        string          `json:"body"`
 		Layout      string          `json:"layout"`
 		// Transition asks for an animation on arriving from the step before.
-		Transition  string   `json:"transition"`
-		Ref         string   `json:"ref"`
+		Transition string `json:"transition"`
+		Ref        string `json:"ref"`
+		// Change names the change of a plan the step is about. Its code is
+		// then read as that change leaves it.
+		Change string `json:"change"`
+		// Side is "before" to read the code as it is before the step's change.
+		Side        string   `json:"side"`
 		ContentHash string   `json:"contentHash"`
 		Anchors     []Anchor `json:"anchors"`
 		MapFocus    []string `json:"mapFocus"`
@@ -158,6 +191,22 @@ type (
 // IsDocent reports whether the tour opted in to Docent's extension fields.
 func (t *Tour) IsDocent() bool {
 	return t.Format > 0
+}
+
+// IsPlan reports whether the tour proposes changes.
+func (t *Tour) IsPlan() bool {
+	return t.IsDocent() && t.Kind == KindPlan
+}
+
+// ChangeNamed returns the change with that name, or nil.
+func (t *Tour) ChangeNamed(name string) *Change {
+	for i := range t.Changes {
+		if t.Changes[i].Name == name {
+			return &t.Changes[i]
+		}
+	}
+
+	return nil
 }
 
 // StepLabel names a step for diagnostics: its id, or "#N" counting from one.

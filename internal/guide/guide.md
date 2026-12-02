@@ -276,6 +276,89 @@ use a list when order matters.
 
 Name bodies so they sort in step order: `01-overview.md`, `02-write-path.md`.
 
+## Plans: tours of changes nobody has made yet
+
+A plan is a tour of code that doesn't exist: it proposes changes, shows each as a diff against the real code, and
+walks the reader through how it will all work once they are made. Write one when asked to plan or propose work, before
+writing the work itself. A plan can span repos, and each of its changes is the size of one pull request.
+
+```json
+{
+  "docent": 1,
+  "kind": "plan",
+  "title": "Batching purges",
+  "repos": {
+    "api": { "remote": "git@github.com:acme/api.git", "ref": "main" },
+    "worker": { "remote": "git@github.com:acme/worker.git", "ref": "main" }
+  },
+  "changes": {
+    "api-batch": { "repo": "api", "title": "Collect ids into one message", "patch": "batching-purges/api-batch.patch" },
+    "worker-batch": {
+      "repo": "worker",
+      "title": "Purge a batch of ids",
+      "patch": "batching-purges/worker-batch.patch",
+      "dependsOn": ["api-batch"]
+    }
+  },
+  "steps": [
+    {
+      "id": "today",
+      "description": "The call the first change removes.",
+      "change": "api-batch",
+      "side": "before",
+      "file": "internal/http/items.go",
+      "pattern": "h\\.queue\\.Enqueue"
+    },
+    {
+      "id": "add",
+      "description": "The handler hands the id to a batcher.",
+      "change": "api-batch",
+      "file": "internal/http/items.go",
+      "pattern": "h\\.batcher\\.Add"
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `kind` | `"plan"`. Required for `changes` to be read. |
+| `changes` | The proposed changes, by a short name. Each needs `repo` (a key of `repos`), `title` and `patch`. |
+| `patch` | A file beside the tour, holding what `git diff` printed. It may edit, create, delete and rename files. Paths in it are relative to the repo's root. |
+| `dependsOn` | The changes this one is made after. Its patch is written against the code as they leave it. Two changes that touch the same file must be ordered this way. A change may depend on one in another repo, to say which pull request goes first. |
+| `landed` | Set it to the commit or pull request once a change has been merged. Changes over it then apply to the code as it is. |
+| step `change` | The change the step is about. The step's file is read as that change leaves it, with what it adds and removes marked. `repo` defaults to the change's repo. |
+| step `side` | `"before"` to point at code the change removes, in the file as it is before the change. |
+
+How a step of a plan resolves:
+
+- Its `pattern` and `line` are matched against the planned file, so a step can anchor to a line that only exists in
+  the patch, or in a file the change creates.
+- A step in a later change sees the earlier changes' code as plain code, and only its own change marked. That is how
+  to narrate a file that is changed twice.
+- A file the change and the ones under it don't touch is read as it is. Use such steps for context.
+- A step without `change` is an ordinary step about the code as it is.
+
+**Make patches with git, never by hand.** A hand-written patch gets its line counts wrong and is refused. In a
+scratch worktree or branch of the repo, make the edits for one change, commit, and save the diff; then make the next
+change on top and save its diff:
+
+```sh
+git -C ../api worktree add ../api-plan -b plan/batching && cd ../api-plan
+# edit, then:
+git add -A && git commit -m "api-batch" && git diff HEAD~1 HEAD > <tours>/batching-purges/api-batch.patch
+```
+
+Remove the worktree and its branch afterwards. The patches are the plan; the scratch commits are not kept.
+
+A patch is applied strictly: every line it expects must be there exactly. It may sit at different line numbers than it
+says, so edits elsewhere in the file don't matter. `docent validate` checks every patch against each repo's `ref`,
+and `docent resolve <tour> --step <id>` prints the planned lines a step lands on.
+
+When the code moves under a patch, validation warns `plan-stale` and the app shows the change against the commit the
+plan was written for (the repo's `stamp`). Refresh it the same way as any tour: rewrite the patch against the current
+code, validate, then `docent stamp`. `docent stamp` refuses while a patch doesn't apply at the ref.
+
 ## Refreshing a tour that has fallen behind
 
 `docent stale --json` lists the tours whose code has moved: for each, why, and the diff since the stamp of every file
@@ -300,7 +383,7 @@ a step anchors into. For each listed tour:
 | `json-syntax` | The file isn't valid JSON. |
 | `schema` | A field has the wrong type or a required one is missing. The message says which. |
 | `step-id-duplicate` | Two steps share an `id`. |
-| `repo-unknown` | A step's `repo` isn't a key of `repos`. |
+| `repo-unknown` | A step's `repo`, or a change's, isn't a key of `repos`. |
 | `repo-missing` | The repo isn't checked out on this machine. Tell the person; don't work around it. |
 | `file-missing` | The path is wrong. Check what it is relative to. |
 | `path-escapes-root` | The path leaves its repo. Paths can't use `..` to climb out. |
@@ -326,3 +409,11 @@ a step anchors into. For each listed tour:
 | `stamp-unreachable` | The stamp commit isn't in the local repo. Tell the person to fetch. |
 | `ref-missing` | A pinned commit isn't in the local repo. Tell the person to fetch. |
 | `extension-ignored` | The tour uses Docent fields without `"docent": 1`. |
+| `plan-change-unknown` | A step's `change` isn't a key of `changes`, or the tour has no `"kind": "plan"`. |
+| `plan-patch-missing` | A change's `patch` path is wrong. It is relative to the tour file. |
+| `plan-patch-invalid` | The patch isn't what `git diff` prints. Make it again with git. |
+| `plan-patch-conflict` | The patch doesn't apply, to the code at the ref or at the stamp. The message names the line. Check `dependsOn`: a patch written on top of another change needs to say so. |
+| `plan-stale` | The patch applied when the plan was written and no longer does. A warning. Rewrite it against the current code. |
+| `plan-dependency-unknown` | `dependsOn` names a change that doesn't exist. |
+| `plan-dependency-cycle` | Changes depend on each other in a loop. |
+| `plan-order-ambiguous` | Two changes touch the same file and neither depends on the other. Add one to the other's `dependsOn`. |

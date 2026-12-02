@@ -6,6 +6,64 @@
 import * as diag$0 from "../diag/models.js";
 
 /**
+ * ChangeFile is one file a change touches.
+ */
+export interface ChangeFile {
+    "path": string;
+
+    /**
+     * Kind is added, modified, deleted or renamed.
+     */
+    "kind": string;
+}
+
+/**
+ * ChangeProblem is something wrong with a change.
+ */
+export interface ChangeProblem {
+    "code": diag$0.Code;
+    "detail": string;
+
+    /**
+     * Field is the field of the change at fault, or "" for all of it.
+     */
+    "field": string;
+
+    /**
+     * Index is the element of Field at fault, when it is a list.
+     */
+    "index": number;
+}
+
+/**
+ * ChangeState is where one change of a plan stands against the code.
+ */
+export interface ChangeState {
+    "name": string;
+    "repo": string;
+    "title": string;
+    "landed": string;
+
+    /**
+     * Base is what the patch applied to, or "" when it didn't, or when
+     * the repo isn't here to try.
+     */
+    "base": PlanBase;
+    "dependsOn": string[] | null;
+    "files": ChangeFile[] | null;
+    "problems": ChangeProblem[] | null;
+}
+
+/**
+ * Ghost is a run of lines that aren't in the code shown, drawn just
+ * above its line At. At is one past the last line to draw them at the end.
+ */
+export interface Ghost {
+    "lines": string[] | null;
+    "at": number;
+}
+
+/**
  * Kind is what a step points at.
  */
 export enum Kind {
@@ -21,6 +79,86 @@ export enum Kind {
     KindDirectory = "directory",
     KindURI = "uri",
     KindContent = "content",
+};
+
+/**
+ * Plan is what a step of a plan shows of its change.
+ */
+export interface Plan {
+    /**
+     * Change and Title name the step's change.
+     */
+    "change": string;
+    "title": string;
+
+    /**
+     * Landed is what the change went in with, once it has.
+     */
+    "landed": string;
+
+    /**
+     * Base is what the patch was applied to, or "" when it couldn't be.
+     */
+    "base": PlanBase;
+
+    /**
+     * Problem and Detail say what is wrong with the change, if anything.
+     */
+    "problem": diag$0.Code;
+    "detail": string;
+
+    /**
+     * Side is which side of the change the step's code is: "after",
+     * "before", or "" when the code is not planned code at all (the
+     * step's file isn't one the change or those under it touch).
+     */
+    "side": string;
+
+    /**
+     * From is the path the change renames the file from, or "".
+     */
+    "from": string;
+
+    /**
+     * Marks are the lines of the code shown that the change adds (on the
+     * after side) or removes (on the before side).
+     */
+    "marks": Span[] | null;
+
+    /**
+     * Ghosts are the other side's lines: what the change removes, shown
+     * among the code after it, or what it adds, among the code before.
+     */
+    "ghosts": Ghost[] | null;
+
+    /**
+     * Created and Deleted say the change makes or removes the whole file.
+     */
+    "created": boolean;
+    "deleted": boolean;
+}
+
+/**
+ * PlanBase is what a change's patch was applied to.
+ */
+export enum PlanBase {
+    /**
+     * The Go zero value for the underlying type of the enum.
+     */
+    $zero = "",
+
+    /**
+     * What a change's patch was applied to.
+     *
+     * BaseTip: the code at the repo's ref, as every other step reads it.
+     */
+    BaseTip = "tip",
+
+    /**
+     * BaseStamp: the code the plan was written against, because the patch no
+     * longer applies to the code at the ref.
+     */
+    BaseStamp = "stamp",
 };
 
 /**
@@ -119,4 +257,12 @@ export interface RepoState {
      * StampUnreachable is set when the tour has a stamp that isn't here.
      */
     "stampUnreachable": boolean;
+}
+
+/**
+ * Span is a run of lines, 1-based and inclusive.
+ */
+export interface Span {
+    "start": number;
+    "end": number;
 }

@@ -27,6 +27,9 @@ docent doctor                       # what Docent sees: config, repos, editors, 
 - **Tracks drift.** Each repo is stamped with the commit the tour was written against. Anchors are followed forward
   through renames and diffs, and each step says whether its code moved, changed or was removed, with the original
   beside the current and the commit that removed it.
+- **Walks plans, too.** A tour can propose changes that haven't been made: each is a patch, the size of one pull
+  request, and a step shows the code as its change would leave it, with what it adds and removes. Changes can be laid
+  over one another and span repos.
 - **Shows the system.** One Mermaid map per tour, with the current step highlighted; Mermaid diagrams in step
   bodies; four animated visuals (sequence, flow, state, timeline) declared as data.
 - **Links out.** Typed link cards with variables, permalinks at the exact commit, and open-in-editor with per-file

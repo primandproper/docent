@@ -187,6 +187,33 @@ A tour is a CodeTour `.tour` JSON file with additive, flat fields; one file per 
 - If M0 shows a superset can't hold (a Docent field collides with what a CodeTour field means, or real-world `.tour` files don't fit one model), Docent defines its own format and keeps reading `.tour` files as input.
 - The parser still preserves unknown fields and key order, so `docent fmt` round-trips files without data loss.
 
+## Plans
+
+A plan is a tour of changes nobody has made yet. It exists so a reader can see what someone wants to do, across as many repos and pull requests as it takes, and understand how it will work once it is all in place, before any of it is written.
+
+**Format.** A plan sets `"kind": "plan"` and lists its `changes`. A change is the size of one pull request, in one repo, and carries a patch: a file beside the tour, in git's diff format.
+
+| Field | Type | Purpose |
+| --- | --- | --- |
+| `kind` | `plan` | Marks the tour as a plan. `changes` is only read when it is set. |
+| `changes` | map of name → `{repo, title, patch, description?, dependsOn?, landed?}` | The proposed changes. `patch` is relative to the tour file. `dependsOn` names the changes this one is made after. `landed` records the commit or pull request once it is merged. |
+| `steps[].change` | name | The change a step is about. Its file is read as that change leaves it. `repo` defaults to the change's. |
+| `steps[].side` | `before` \| `after` | `before` reads the file as it is just before the change, to point at something it removes. |
+
+**What a step shows.** The state of a file after a change is the real file, plus the patch of every change it depends on in the same repo, in dependency order, plus its own. The step's anchor is located in that text. The code pane marks only the step's own change: the lines it adds, with the lines it removes drawn among them without line numbers, so they can't be taken for code that is there. A step in a later change therefore sees earlier changes as plain code, which is how a file that is changed twice, in two pull requests, is narrated. A file the changes don't touch is read as it is.
+
+**Applying a patch.** `internal/plan` parses and applies patches in memory. Application is strict: every context and removed line must match exactly. A hunk may sit at other line numbers than it states, and the nearest place it fits is used. Nothing is merged or guessed, and nothing is written to any repo. A patch that doesn't apply is a diagnostic, like a pattern that doesn't match.
+
+- **Decided:** patches, not whole planned files. A whole file stores thousands of lines of known text to change three, goes stale whenever anything else in the file changes, and can only describe one end state.
+- **Decided:** changes stack. Real work does one thing to a file, merges it, and changes it again later, so a plan has to be able to say so. Two changes that touch one file must be ordered by `dependsOn` (`plan-order-ambiguous`), so the result never depends on an order the plan doesn't state.
+- **Decided:** no approval. A plan is read, not signed off: what approval should mean waits for a team to be using this.
+
+**Which code a patch is applied to.** The repo's ref first, as every other step is read, skipping changes marked `landed`. If the patch no longer fits there, the repo's `stamp`: the plan is then shown as it was written, with `plan-stale` as a warning. If it fits neither, `plan-patch-conflict` is an error and the step shows the code as it is. Because a patch only depends on the lines it touches, a plan survives changes elsewhere in the same file. `docent stamp` refuses a plan that doesn't apply at the ref, since a new stamp there would leave it nothing to apply to.
+
+**Trust.** A patch is tour content: it is read from inside the tour's folder, displayed, and never applied to disk or executed. Paths in it are confined to the repo like any step's `file`.
+
+**Not built yet.** A view of a file with every change applied; drawing changes on the system map; comparing what was built against what was planned once a change has a branch; turning a landed plan into an ordinary tour.
+
 ## Multi-repo workspace model
 
 A tour names repos by logical name and git remote; each machine maps those names to local checkouts. The default, zero-config case is the common one: every repo cloned side by side in one folder.
@@ -468,7 +495,7 @@ Automate steps 3–6 in a GitHub Actions workflow on tag push, with the certific
 
 ## Milestones and acceptance criteria
 
-Seven milestones, each shippable and ending in something you can use daily. Build them in order; M3 and M4 can run in parallel. M0 to M5 are v1; M6 follows it.
+Eight milestones, each shippable and ending in something you can use daily. Build them in order; M3 and M4 can run in parallel. M0 to M5 are v1; M6 and M7 follow it.
 
 1. **M0: Skeleton.** The Wails app and CLI in one binary; the tour parser with unknown-field preservation; `docent validate`; single-repo walking; the code pane with Shiki; the step rail; keyboard navigation.
    - Done when: a corpus of at least 20 real-world `.tour` files from public repos opens and walks with zero parse errors.
@@ -487,6 +514,9 @@ Seven milestones, each shippable and ending in something you can use daily. Buil
    - Done when: it has been walked against a real LaunchDarkly project and the experiment switch has been removed.
    - Done when: against a fake LaunchDarkly server, a fixture tour's flag cards show on, off, archived, not found and unavailable, and a plain card with no token.
    - Done when: tests prove that neither a tour nor `docent.json` can change the host a token is sent to, and that the token never appears in a log or in anything returned to the frontend.
+8. **M7: Plans.** `kind: plan`, `changes` with patches and `dependsOn`, strict in-memory patch application, steps read as their change leaves the code, added and removed lines in the code pane, the `plan-*` diagnostics.
+   - Done when: a fixture plan of three changes across two repos, one laid over another, walks in the app with each step showing only its own change.
+   - Done when: tests cover a patch that applies at the ref, one that only applies at the stamp, one that applies nowhere, and a change that has landed.
 
 **After v1** (in rough priority order): symbol anchors via tree-sitter (`symbol: "Handler.UpdateItem"`), which hold up better than regex; diff steps (`diff: {base, head}`) for PR tours; a `docent mcp` server exposing validate and resolve; `docent fix`; sandboxed custom visual components; GitLab and Forgejo permalinks; Linux; Windows.
 

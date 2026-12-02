@@ -27,6 +27,7 @@ export interface AnchorView {
     "ref": walk$0.Ref | null;
     "then": anchor$0.Then | null;
     "removed": gitsrc$0.Commit | null;
+    "plan": walk$0.Plan | null;
     "label": string;
     "repo": string;
     "path": string;
@@ -201,6 +202,12 @@ export interface StepView {
     "links": links$0.Card[] | null;
 
     /**
+     * Plan is what the step shows of its change, for a step of a plan
+     * that names one.
+     */
+    "plan": walk$0.Plan | null;
+
+    /**
      * Anchors are the step's extra code references, shown as tabs.
      */
     "anchors": AnchorView[] | null;
@@ -252,6 +259,11 @@ export interface TourSummary {
      */
     "unreviewed": boolean;
     "isPrimary": boolean;
+
+    /**
+     * Plan is set for a tour of proposed changes.
+     */
+    "plan": boolean;
 }
 
 /**
@@ -281,6 +293,11 @@ export interface TourView {
      * Repos is where each of the tour's repos stands on this machine.
      */
     "repos": walk$0.RepoState[] | null;
+
+    /**
+     * Changes is where each change of a plan stands. Empty for any other tour.
+     */
+    "changes": walk$0.ChangeState[] | null;
 
     /**
      * Review is how far the reader is from being able to vouch for the tour.

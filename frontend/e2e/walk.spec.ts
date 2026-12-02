@@ -18,7 +18,7 @@ test.describe('tour picker', () => {
     await page.goto('/');
 
     const tours = page.locator('.tour');
-    await expect(tours).toHaveCount(7);
+    await expect(tours).toHaveCount(8);
     await expect(tours.nth(0)).toContainText(MAIN);
     await expect(tours.nth(0)).toContainText('1 problem');
     await expect(tours.nth(0)).toContainText('6 steps');
@@ -34,7 +34,7 @@ test.describe('tour picker', () => {
 
   test('filters with / and opens with the keyboard', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('.tour')).toHaveCount(7);
+    await expect(page.locator('.tour')).toHaveCount(8);
 
     await page.keyboard.press('/');
     await expect(page.getByRole('searchbox')).toBeFocused();
@@ -822,7 +822,7 @@ test.describe('opening from outside', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Add a folder to begin' })).toBeVisible();
     await page.getByRole('button', { name: 'Add a folder…' }).click();
     expect(await page.evaluate(() => window.gitActions)).toEqual(['add-folder']);
-    await expect(page.locator('.tour')).toHaveCount(7);
+    await expect(page.locator('.tour')).toHaveCount(8);
   });
 });
 
@@ -840,7 +840,7 @@ test.describe('several folders', () => {
 
     const workspace = page.getByRole('region', { name: 'workspace' });
     await expect(workspace).toContainText('Open for now');
-    await expect(workspace.locator('.tour')).toHaveCount(7);
+    await expect(workspace.locator('.tour')).toHaveCount(8);
 
     await page.getByRole('button', { name: 'Keep workspace' }).click();
     await expect(workspace).not.toContainText('Open for now');
@@ -873,7 +873,7 @@ test.describe('several folders', () => {
 
     await page.keyboard.press('Escape');
     await page.keyboard.press('/');
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press('ArrowDown');
     }
     await page.keyboard.press('Enter');
@@ -1001,5 +1001,80 @@ test.describe('marking a tour reviewed', () => {
     await mark(page).click({ force: true });
     await expect(page.getByRole('status')).toContainText("The billing repo isn't checked out here.");
     await expect(page.getByRole('form', { name: 'Mark reviewed' })).toHaveCount(0);
+  });
+});
+
+test.describe('a plan', () => {
+  const PLAN = 'Batching purges';
+
+  async function openPlan(page: Page, step: number): Promise<void> {
+    await page.goto('/');
+    await page.getByRole('button', { name: new RegExp(PLAN) }).click();
+    await expect(page.getByRole('heading', { level: 1, name: PLAN })).toBeVisible();
+    await page.locator('.step').nth(step).click();
+  }
+
+  test('is marked as one, in the picker and once open', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: new RegExp(PLAN) }).locator('.badge.plan')).toHaveText('Plan');
+    await expect(page.getByRole('button', { name: /Following a call/ }).locator('.badge.plan')).toHaveCount(0);
+
+    await openPlan(page, 0);
+    await expect(page.locator('.bar .badge.plan')).toHaveText('Plan · 3 changes');
+  });
+
+  test('a step shows the code as its change would leave it, with what it adds and removes', async ({ page }) => {
+    await openPlan(page, 2);
+
+    await expect(page.locator('.crumbs .plan')).toHaveText('planned · api-batch');
+    await expect(page.locator('.crumbs')).toContainText('items.go');
+
+    const band = page.locator('.row.band');
+    await expect(band).toContainText('h.batcher.Add(item.ID)');
+    await expect(band).toHaveClass(/add/);
+    await expect(band).toBeInViewport();
+
+    // What the change removes is drawn above what replaces it, without a line number.
+    const removed = page.locator('.row.ghost.del');
+    await expect(removed).toHaveCount(7);
+    await expect(removed.nth(3)).toContainText('h.queue.Enqueue(r.Context(), Invalidate{ID: item.ID})');
+    await expect(removed.nth(3).locator('.gutter')).toHaveText('');
+
+    // Planned code is in no commit: there is nothing to link to.
+    await expect(page.getByRole('button', { name: 'Copy permalink' })).toHaveCount(0);
+  });
+
+  test('the before side shows what a change removes, where it is now', async ({ page }) => {
+    await openPlan(page, 1);
+
+    await expect(page.locator('.crumbs .plan')).toHaveText('before · api-batch');
+
+    const band = page.locator('.row.band');
+    await expect(band).toContainText('h.queue.Enqueue');
+    await expect(band).toHaveClass(/del/);
+    await expect(page.locator('.row.ghost.add').last()).toContainText('h.batcher.Add(item.ID)');
+  });
+
+  test('a file the change creates is all new, and has nowhere to open', async ({ page }) => {
+    await openPlan(page, 3);
+
+    await expect(page.locator('.crumbs .plan')).toHaveText('new file · api-batch');
+    await expect(page.locator('.row.band')).toContainText('func (b *Batcher) Add(id string)');
+    await expect(page.locator('.row.add')).toHaveCount(36);
+    await expect(page.locator('.row.ghost')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Open in editor' })).toHaveCount(0);
+  });
+
+  test('a later change is laid over the ones it depends on', async ({ page }) => {
+    await openPlan(page, 5);
+
+    await expect(page.locator('.crumbs .plan')).toHaveText('planned · worker-metrics');
+    await expect(page.locator('.row.band')).toContainText("metrics.count('purge.batch_size', message.ids.length)");
+
+    // Only this change's own two lines are marked: the loop the change before added is plain code here.
+    await expect(page.locator('.row.add')).toHaveCount(2);
+    const loop = page.locator('.row', { hasText: 'for (const id of message.ids)' });
+    await expect(loop).toHaveCount(1);
+    await expect(loop).not.toHaveClass(/add/);
   });
 });
