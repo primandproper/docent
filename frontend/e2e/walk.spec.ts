@@ -900,13 +900,16 @@ test.describe('several folders', () => {
   });
 
   test('without the other folder, the link says the tour is not here', async ({ page }) => {
-    // The first recorded folder is the one that starts open: make that the handbook.
-    await page.route('**/fixture.json', async (route) => {
-      const response = await route.fetch();
-      const fixture = (await response.json()) as { folders: { root: string; name: string }[] };
-      const handbook = fixture.folders.filter((folder) => folder.name === 'handbook');
-      await route.fulfill({ response, json: { ...fixture, folders: handbook } });
-    });
+    // Start with only the handbook open. The fixture is read here for the handbook's root and left as it is: it is
+    // 10 MB, and rewriting it on its way to the page took a slow CI runner past the wait below.
+    const fixture = (await (await page.request.get('/fixture.json')).json()) as {
+      folders: { root: string; name: string }[];
+    };
+    const handbook = fixture.folders.filter((folder) => folder.name === 'handbook').map((folder) => folder.root);
+    expect(handbook).toHaveLength(1);
+    await page.addInitScript((roots) => {
+      window.docentFolders = roots;
+    }, handbook);
     await page.goto('/');
     await expect(page.locator('section.folder')).toHaveCount(1);
 
