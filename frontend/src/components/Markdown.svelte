@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { messageOf } from '@primandproper/errors';
   import { mount, unmount } from 'svelte';
   import { parse as parseYAML } from 'yaml';
   import { api, isExternalURL } from '../lib/api';
@@ -80,7 +81,7 @@
         try {
           value = { ...(parseYAML(body) as object), type: kind };
         } catch (err) {
-          problem = err instanceof Error ? err.message.split('\n')[0] : 'it is not valid YAML';
+          problem = messageOf(err).split('\n')[0] || 'it is not valid YAML';
         }
         replace(pre, (target) => mount(Visual, { target, props: { value, problem } }));
       }
