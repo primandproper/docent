@@ -14,8 +14,9 @@ product design and the source of truth for what gets built; milestones M0 to M6 
   `Watch` watches what `Discover` searches (`walk` is shared). `Parse` keeps the document as an ordered tree (`Tour.Raw`) so
   unknown fields and key order survive.
 - `internal/orderedjson`: the ordered JSON tree behind that.
-- `internal/gitsrc`: `FileSource` (reads confined to a root; `Confine` is the path-escape check) and `Git`, the
-  only place git is run. Reads at a ref go through one long-lived `git cat-file --batch` per repo. Answers fixed by
+- `internal/gitsrc`: `FileSource` (working-tree reads go through an `os.Root` on the repo, which is what confines them;
+  `CleanRelative` is the check for a path with no file to open, and `Confine` gives a checked absolute path to hand
+  to another program) and `Git`, the only place git is run. Reads at a ref go through one long-lived `git cat-file --batch` per repo. Answers fixed by
   full commit SHAs (diffs, renames) are memoized for the session. `gittest` builds real repos for tests.
 - `internal/anchor`: `Locate` turns `line`/`pattern`/`selection` into a range and a status; `relocate.go` follows
   an anchor forward from a stamp (rename, diff line-mapping, re-find, removal commit).

@@ -131,6 +131,287 @@ func TestWorkingTree_ReadDir(T *testing.T) {
 	})
 }
 
+// escapeRepo builds parent/repo with a file in it, and things beside it that
+// nothing may reach: parent/secret and parent/outside/b.go.
+func escapeRepo(t *testing.T) (parent, root string) {
+	t.Helper()
+
+	// The real name: on macOS the temporary folder is behind a symlink.
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	must.NoError(t, err)
+
+	root = filepath.Join(parent, "repo")
+	writeFile(t, filepath.Join(root, "pkg", "a.go"), "package a\n")
+	writeFile(t, filepath.Join(parent, "secret"), "hunter2\n")
+	writeFile(t, filepath.Join(parent, "outside", "b.go"), "package b\n")
+
+	return parent, root
+}
+
+func TestWorkingTree_ReadFile_links(T *testing.T) {
+	T.Parallel()
+
+	T.Run("reads through a root that is itself a symlink", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		alias := filepath.Join(parent, "alias")
+		must.NoError(t, os.Symlink(root, alias))
+
+		src := NewWorkingTree(nil, nil)
+
+		data, err := src.ReadFile(t.Context(), alias, "", "pkg/a.go")
+		must.NoError(t, err)
+		test.Eq(t, "package a\n", string(data))
+
+		_, err = src.ReadFile(t.Context(), alias, "", "../secret")
+		test.ErrorIs(t, err, ErrEscapesRoot)
+	})
+
+	T.Run("follows an absolute link written against either name of the root", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		alias := filepath.Join(parent, "alias")
+		must.NoError(t, os.Symlink(root, alias))
+		must.NoError(t, os.Symlink(filepath.Join(alias, "pkg", "a.go"), filepath.Join(root, "by-alias.go")))
+		must.NoError(t, os.Symlink(filepath.Join(root, "pkg", "a.go"), filepath.Join(root, "by-real.go")))
+
+		src := NewWorkingTree(nil, nil)
+
+		for _, name := range []string{"by-alias.go", "by-real.go"} {
+			data, err := src.ReadFile(t.Context(), alias, "", name)
+			must.NoError(t, err, must.Sprint(name))
+			test.Eq(t, "package a\n", string(data))
+		}
+	})
+
+	T.Run("follows a relative link that stays inside the root", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+		must.NoError(t, os.Symlink("../pkg/a.go", filepath.Join(root, "pkg", "link.go")))
+
+		data, err := NewWorkingTree(nil, nil).ReadFile(t.Context(), root, "", "pkg/link.go")
+		must.NoError(t, err)
+		test.Eq(t, "package a\n", string(data))
+	})
+
+	T.Run("follows a chain of links that stays inside the root", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+		// first -> second (relative) -> the directory (absolute), then a file under it.
+		must.NoError(t, os.Symlink(filepath.Join(root, "pkg"), filepath.Join(root, "second")))
+		must.NoError(t, os.Symlink("second", filepath.Join(root, "first")))
+
+		data, err := NewWorkingTree(nil, nil).ReadFile(t.Context(), root, "", "first/a.go")
+		must.NoError(t, err)
+		test.Eq(t, "package a\n", string(data))
+	})
+
+	T.Run("takes a .. after a link from where the link leads", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+		must.NoError(t, os.MkdirAll(filepath.Join(root, "pkg", "deep"), 0o750))
+		must.NoError(t, os.Symlink("pkg/deep", filepath.Join(root, "hop")))
+		// hop/.. is pkg, not the root: the kernel would read pkg/a.go.
+		must.NoError(t, os.Symlink(root+"/hop/../a.go", filepath.Join(root, "link.go")))
+
+		data, err := NewWorkingTree(nil, nil).ReadFile(t.Context(), root, "", "link.go")
+		must.NoError(t, err)
+		test.Eq(t, "package a\n", string(data))
+	})
+
+	T.Run("refuses a relative link that leaves the root", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+		must.NoError(t, os.Symlink("../secret", filepath.Join(root, "link")))
+
+		_, err := NewWorkingTree(nil, nil).ReadFile(t.Context(), root, "", "link")
+		test.ErrorIs(t, err, ErrEscapesRoot)
+	})
+
+	T.Run("refuses a file under a linked directory that leaves the root", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		must.NoError(t, os.Symlink(filepath.Join(parent, "outside"), filepath.Join(root, "abs")))
+		must.NoError(t, os.Symlink("../outside", filepath.Join(root, "rel")))
+
+		src := NewWorkingTree(nil, nil)
+
+		_, err := src.ReadFile(t.Context(), root, "", "abs/b.go")
+		test.ErrorIs(t, err, ErrEscapesRoot)
+
+		_, err = src.ReadFile(t.Context(), root, "", "rel/b.go")
+		test.ErrorIs(t, err, ErrEscapesRoot)
+	})
+
+	T.Run("refuses a link that points inside only to leave again", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		must.NoError(t, os.Symlink("../secret", filepath.Join(root, "out")))
+		must.NoError(t, os.Symlink(filepath.Join(parent, "secret"), filepath.Join(root, "out-abs")))
+		must.NoError(t, os.Symlink(filepath.Join(root, "out"), filepath.Join(root, "in-then-out")))
+		must.NoError(t, os.Symlink(filepath.Join(root, "out-abs"), filepath.Join(root, "in-then-out-abs")))
+		must.NoError(t, os.Symlink(root+"/pkg/../../secret", filepath.Join(root, "dots")))
+
+		src := NewWorkingTree(nil, nil)
+
+		for _, name := range []string{"in-then-out", "in-then-out-abs", "dots"} {
+			_, err := src.ReadFile(t.Context(), root, "", name)
+			test.ErrorIs(t, err, ErrEscapesRoot, test.Sprint(name))
+		}
+	})
+
+	T.Run("refuses an absolute link to a sibling whose name starts like the root's", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		writeFile(t, filepath.Join(parent, "repo-other", "c.go"), "package c\n")
+		must.NoError(t, os.Symlink(filepath.Join(parent, "repo-other", "c.go"), filepath.Join(root, "link")))
+
+		_, err := NewWorkingTree(nil, nil).ReadFile(t.Context(), root, "", "link")
+		test.ErrorIs(t, err, ErrEscapesRoot)
+	})
+
+	T.Run("reports a link to nothing as missing", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+		must.NoError(t, os.Symlink("nope.go", filepath.Join(root, "rel")))
+		must.NoError(t, os.Symlink(filepath.Join(root, "nope.go"), filepath.Join(root, "abs")))
+
+		src := NewWorkingTree(nil, nil)
+
+		_, err := src.ReadFile(t.Context(), root, "", "rel")
+		test.ErrorIs(t, err, ErrNotFound)
+
+		_, err = src.ReadFile(t.Context(), root, "", "abs")
+		test.ErrorIs(t, err, ErrNotFound)
+	})
+
+	T.Run("gives up on links that go round in a circle", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+		must.NoError(t, os.Symlink(filepath.Join(root, "b"), filepath.Join(root, "a")))
+		must.NoError(t, os.Symlink(filepath.Join(root, "a"), filepath.Join(root, "b")))
+
+		_, err := NewWorkingTree(nil, nil).ReadFile(t.Context(), root, "", "a")
+		test.Error(t, err)
+	})
+
+	T.Run("reports a missing root", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := NewWorkingTree(nil, nil).ReadFile(t.Context(), filepath.Join(t.TempDir(), "gone"), "", "a.go")
+		test.ErrorIs(t, err, ErrNotFound)
+	})
+}
+
+func TestWorkingTree_ReadDir_confined(T *testing.T) {
+	T.Parallel()
+
+	T.Run("lists a subdirectory, and a link to one", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+		must.NoError(t, os.Symlink("pkg", filepath.Join(root, "rel")))
+		must.NoError(t, os.Symlink(filepath.Join(root, "pkg"), filepath.Join(root, "abs")))
+
+		src := NewWorkingTree(nil, nil)
+
+		for _, name := range []string{"pkg", "rel", "abs"} {
+			entries, err := src.ReadDir(t.Context(), root, "", name)
+			must.NoError(t, err, must.Sprint(name))
+			test.Eq(t, []Entry{{Name: "a.go"}}, entries, test.Sprint(name))
+		}
+	})
+
+	T.Run("reports a missing directory", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+
+		_, err := NewWorkingTree(nil, nil).ReadDir(t.Context(), root, "", "nope")
+		test.ErrorIs(t, err, ErrNotFound)
+	})
+
+	T.Run("refuses a directory outside the root", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		must.NoError(t, os.Symlink(filepath.Join(parent, "outside"), filepath.Join(root, "abs")))
+		must.NoError(t, os.Symlink("../outside", filepath.Join(root, "rel")))
+
+		src := NewWorkingTree(nil, nil)
+
+		for _, name := range []string{"..", "../outside", parent, "abs", "rel"} {
+			_, err := src.ReadDir(t.Context(), root, "", name)
+			test.ErrorIs(t, err, ErrEscapesRoot, test.Sprint(name))
+		}
+	})
+}
+
+func TestConfine(T *testing.T) {
+	T.Parallel()
+
+	T.Run("returns the real path of a file, a directory and the root", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		alias := filepath.Join(parent, "alias")
+		must.NoError(t, os.Symlink(root, alias))
+		must.NoError(t, os.Symlink(filepath.Join(root, "pkg", "a.go"), filepath.Join(root, "link.go")))
+
+		realRoot, err := filepath.EvalSymlinks(root)
+		must.NoError(t, err)
+
+		for rel, want := range map[string]string{
+			"pkg/a.go": filepath.Join(realRoot, "pkg", "a.go"),
+			`pkg\a.go`: filepath.Join(realRoot, "pkg", "a.go"),
+			"link.go":  filepath.Join(realRoot, "pkg", "a.go"),
+			"pkg":      filepath.Join(realRoot, "pkg"),
+			"":         realRoot,
+		} {
+			got, confineErr := Confine(alias, rel)
+			must.NoError(t, confineErr, must.Sprint(rel))
+			test.Eq(t, want, got, test.Sprint(rel))
+		}
+	})
+
+	T.Run("refuses whatever leaves the root", func(t *testing.T) {
+		t.Parallel()
+
+		parent, root := escapeRepo(t)
+		must.NoError(t, os.Symlink(filepath.Join(parent, "secret"), filepath.Join(root, "abs")))
+		must.NoError(t, os.Symlink("../secret", filepath.Join(root, "rel")))
+		must.NoError(t, os.Symlink("../outside", filepath.Join(root, "dir")))
+
+		for _, rel := range []string{"../secret", "pkg/../../secret", filepath.Join(parent, "secret"), "abs", "rel", "dir/b.go"} {
+			_, err := Confine(root, rel)
+			test.ErrorIs(t, err, ErrEscapesRoot, test.Sprint(rel))
+		}
+	})
+
+	T.Run("reports what isn't there", func(t *testing.T) {
+		t.Parallel()
+
+		_, root := escapeRepo(t)
+
+		_, err := Confine(root, "nope.go")
+		test.ErrorIs(t, err, ErrNotFound)
+
+		_, err = Confine(filepath.Join(root, "gone"), "a.go")
+		test.ErrorIs(t, err, ErrNotFound)
+	})
+}
+
 func TestMemory(T *testing.T) {
 	T.Parallel()
 
