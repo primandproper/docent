@@ -75,6 +75,26 @@ test.describe('asking an agent', () => {
     expect(await page.evaluate(() => window.openedInEditor)).toEqual([]);
   });
 
+  test('Start waits for the terminal to load, so the agent always gets the keyboard', async ({ page }) => {
+    // A slow machine: the terminal's code arrives well after the pane does.
+    await page.route('**/assets/xterm-*.js', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await openMain(page);
+    await page.keyboard.press('a');
+
+    const start = pane(page).getByRole('button', { name: 'Start' });
+    await expect(start).toBeDisabled();
+    await start.click();
+    await page.keyboard.type('/exit');
+    await page.keyboard.press('Enter');
+
+    // Had / gone to the tour, it would have closed it for the search box.
+    await expect(screen(page)).toContainText('[Claude Code stopped]');
+    await expect(page.getByRole('heading', { level: 1, name: MAIN })).toBeVisible();
+  });
+
   test('Ask about this step starts a question with the step number, and nothing of the tour', async ({ page }) => {
     await openMain(page);
     await page.keyboard.press('j');

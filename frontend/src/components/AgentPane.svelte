@@ -16,6 +16,8 @@
   let fit: FitAddon | undefined;
   /** Whether anything has been run here, so there is output worth keeping on screen. */
   let used = $state(false);
+  /** Whether the terminal is there to start an agent in. Until it is, there is nothing to take the keyboard. */
+  let mounted = $state(false);
   let observer: ResizeObserver | undefined;
   const dark = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -81,6 +83,7 @@
     dark.addEventListener('change', retheme);
 
     session.attachAgent((data) => terminal?.write(data));
+    mounted = true;
   }
 
   $effect(() => {
@@ -92,7 +95,7 @@
   // The keyboard goes to the pane whenever the session says so: on showing it, on Start, on Ask. With an agent
   // running that means its terminal. Without one it means the Start button, so the tour's keys still work.
   $effect(() => {
-    if (session.agentFocus > 0 && session.agentShown) {
+    if (session.agentFocus > 0 && session.agentShown && mounted) {
       // Effects run once the pane is on screen, so the focus can move now. Waiting a frame would leave the
       // reader's next keys with the tour.
       if (session.agentSession !== null) {
@@ -161,7 +164,12 @@
       {#if running}
         <button onclick={() => session.stopAgent()}>Stop</button>
       {:else}
-        <button class="primary" bind:this={startButton} onclick={start} disabled={session.agentStarting || !picked}>
+        <button
+          class="primary"
+          bind:this={startButton}
+          onclick={start}
+          disabled={session.agentStarting || !picked || !mounted}
+        >
           {used ? 'Start again' : 'Start'}
         </button>
       {/if}
