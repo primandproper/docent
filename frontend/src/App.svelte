@@ -23,7 +23,27 @@
     return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
   }
 
+  /** Whether a key was pressed in the agent's terminal, where every key but the app's own is the agent's. */
+  function inTerminal(target: EventTarget | null): boolean {
+    return target instanceof Element && target.closest('.xterm') !== null;
+  }
+
   function onkeydown(event: KeyboardEvent): void {
+    // Ctrl-` shows the agent pane or hides it, from anywhere, the terminal included.
+    if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === '`' && session.view !== null && !goingTo) {
+      const hiding = session.agentShown;
+      void session.toggleAgent();
+      if (hiding && document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      event.preventDefault();
+      return;
+    }
+
+    if (inTerminal(event.target) && !event.metaKey) {
+      return;
+    }
+
     if (event.metaKey && !event.shiftKey && !event.altKey && !event.ctrlKey) {
       if (event.key === 'r') {
         // Asked for by hand, a reload also asks the integrations again.
@@ -78,6 +98,8 @@
       session.editorMenu = !session.editorMenu;
     } else if (event.key === 'o') {
       void session.openInEditor();
+    } else if (event.key === 'a') {
+      void session.toggleAgent(true);
     } else if (event.key === 'g') {
       goingTo = true;
     } else if (event.key === 'Escape' && session.editorMenu) {

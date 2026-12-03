@@ -3,7 +3,9 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -51,6 +53,7 @@ func run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 		LibraryPath:    filepath.Join(t.TempDir(), "library.json"),
 		Secrets:        &secrets.Memory{},
 		Getenv:         func(string) string { return "" },
+		AgentSystem:    noAgents{},
 	})
 
 	return code, out.String(), errOut.String()
@@ -200,3 +203,12 @@ func TestRoot(T *testing.T) {
 		test.StrContains(t, string(logged), `"msg":"discovered tours"`)
 	})
 }
+
+// noAgents is a machine with no agent installed.
+type noAgents struct{}
+
+func (noAgents) LookPath(name string) (string, error) {
+	return "", fmt.Errorf("looking for %s: %w", name, exec.ErrNotFound)
+}
+
+func (noAgents) Environ() []string { return nil }

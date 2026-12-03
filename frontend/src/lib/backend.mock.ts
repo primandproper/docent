@@ -3,6 +3,8 @@
 import { isExternalURL } from './api';
 import type { Status as FlagStatus } from './flags';
 import type {
+  AgentExit,
+  AgentOutput,
   Api,
   Card,
   Entry,
@@ -40,6 +42,13 @@ declare global {
     openedURLs: string[];
     openedInEditor: { path: string; index: number; extra: number; editorID: string }[];
     copied: string[];
+    /** The agents started, as "id on path at colsxrows", and what was typed to them. */
+    agentsStarted: string[];
+    agentTyped: string[];
+    /** Whether the stand-in agent is running. */
+    agentRunning: () => boolean;
+    /** The agents to report as installed, in place of the usual two. */
+    docentAgents?: { id: string; name: string; restricted: boolean }[];
     gitActions: string[];
     /** The flags whose status was asked for, in order. */
     flagsAsked: string[];
@@ -58,12 +67,31 @@ declare global {
 
 window.openedURLs = [];
 window.openedInEditor = [];
+window.agentsStarted = [];
+window.agentTyped = [];
+window.agentRunning = () => agentRunning !== '';
 window.copied = [];
 window.gitActions = [];
 window.flagsAsked = [];
 window.reviewed = [];
 
 const listeners = new Set<() => void>();
+
+const agentOutputs = new Set<(output: AgentOutput) => void>();
+const agentExits = new Set<(exit: AgentExit) => void>();
+let agentCount = 0;
+/** The id of the stand-in agent that is running, or ''. */
+let agentRunning = '';
+let agentLine = '';
+
+function agentSaid(id: string, text: string): void {
+  const data = new TextEncoder().encode(text);
+  agentOutputs.forEach((callback) => callback({ id, data }));
+}
+
+function agentExited(exit: AgentExit): void {
+  agentExits.forEach((callback) => callback(exit));
+}
 window.docentChanged = () => listeners.forEach((listener) => listener());
 
 /** The variable choice in force per tour, as "name=value". */
@@ -272,6 +300,66 @@ export const backend: Api = {
   },
   copy: async (text) => {
     window.copied.push(text);
+  },
+  context: async (path) => `# A Docent tour, as context\n\n- File: \`${path}\`\n`,
+  agents: async () =>
+    window.docentAgents ?? [
+      { id: 'claude', name: 'Claude Code', restricted: true },
+      { id: 'mine', name: 'mine', restricted: false },
+    ],
+  // The stand-in agent greets, then says back each line typed to it. `/exit` ends it.
+  startAgent: async (path, agentID, cols, rows) => {
+    if (agentRunning) {
+      agentExited({ id: agentRunning, code: -1 });
+    }
+    const id = String(++agentCount);
+    agentRunning = id;
+    agentLine = '';
+    window.agentsStarted.push(`${agentID} on ${path} at ${cols}x${rows}`);
+    const found = (await backend.agents()).find((agent) => agent.id === agentID);
+    if (!found) {
+      throw new Error(`"${agentID}": no such agent`);
+    }
+    // Before the call returns, as a real agent's first output can be.
+    agentSaid(id, `${found.name} is ready.\r\n> `);
+    return { id, agent: found };
+  },
+  writeAgent: async (id, data) => {
+    if (id !== agentRunning) {
+      throw new Error("that agent isn't running");
+    }
+    window.agentTyped.push(data);
+    for (const key of data) {
+      if (key !== '\r') {
+        agentLine += key;
+        agentSaid(id, key);
+        continue;
+      }
+      if (agentLine === '/exit') {
+        agentRunning = '';
+        agentSaid(id, '\r\nbye\r\n');
+        agentExited({ id, code: 0 });
+        return;
+      }
+      agentSaid(id, `\r\nYou said: ${agentLine}\r\n> `);
+      agentLine = '';
+    }
+  },
+  resizeAgent: async () => undefined,
+  stopAgent: async () => {
+    if (agentRunning) {
+      const id = agentRunning;
+      agentRunning = '';
+      agentExited({ id, code: -1 });
+    }
+  },
+  onAgentOutput: (callback) => {
+    agentOutputs.add(callback);
+    return () => agentOutputs.delete(callback);
+  },
+  onAgentExit: (callback) => {
+    agentExits.add(callback);
+    return () => agentExits.delete(callback);
   },
   // Tests set window.docentLaunch before the app starts to stand in for `docent open`.
   launch: async () => window.docentLaunch ?? { tour: '', step: '' },

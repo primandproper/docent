@@ -319,3 +319,60 @@ func TestDoctor(T *testing.T) {
 		test.StrContains(t, stdout, "none found")
 	})
 }
+
+func TestContext(T *testing.T) {
+	T.Parallel()
+
+	T.Run("prints the whole tour, with each step's code and status as resolve gives them", func(t *testing.T) {
+		t.Parallel()
+
+		_, tourPath := crossRepoWorkspace(t, true)
+
+		code, stdout, stderr := run(t, "context", tourPath)
+		test.Eq(t, ExitClean, code)
+		test.Eq(t, "", stderr)
+
+		test.StrContains(t, stdout, "# A Docent tour, as context\n")
+		test.StrContains(t, stdout, "> title: Across repos\n")
+		test.StrContains(t, stdout, "- Steps: 4, all below.\n")
+
+		// A body file is what the app shows, so it is what is quoted.
+		test.StrContains(t, stdout, "## Step 1 of 4\n\n> id: overview\n\nStatus: ok\n\nWhat the tour says:\n\n> # Overview\n")
+
+		// The same lines, markers and status as `docent resolve --step handler`.
+		test.StrContains(t, stdout, "## Step 2 of 4\n\n> id: handler\n\nStatus: ok\n")
+		test.StrContains(t, stdout, "- File: `items.go` in repo `api`, read from the files on disk.\n- Anchor: ok, lines 5-7.\n")
+		test.StrContains(t, stdout, "```\n  1 | package items\n  2 | \n  3 | func Get() {}\n  4 | \n> 5 | func Update() {\n> 6 | \tsave()\n> 7 | }\n```\n")
+		test.StrContains(t, stdout, "> grafana: p99 https://grafana.example.com/d/x?env=staging\n")
+
+		// A drifted anchor and a broken one are both there, with why.
+		test.StrContains(t, stdout, "Status: moved\n")
+		test.StrContains(t, stdout, "- Anchor: moved, line 3 (pattern matched on line 3, not line 1).\n")
+		test.StrContains(t, stdout, "## Step 4 of 4\n\n> id: elsewhere\n\nStatus: missing\n")
+		test.StrContains(t, stdout, "repo \"billing\" is not defined in the tour's `repos`")
+	})
+
+	T.Run("--step prints that step alone", func(t *testing.T) {
+		t.Parallel()
+
+		_, tourPath := crossRepoWorkspace(t, true)
+
+		code, stdout, _ := run(t, "context", tourPath, "--step", "purge")
+		test.Eq(t, ExitClean, code)
+		test.StrContains(t, stdout, "- Steps: 4. Only step 3 is below.\n")
+		test.StrContains(t, stdout, "## Step 3 of 4\n")
+		test.StrNotContains(t, stdout, "## Step 2 of 4\n")
+		test.StrContains(t, stdout, "> 3 | func Purge() {}")
+	})
+
+	T.Run("an unknown step is an error", func(t *testing.T) {
+		t.Parallel()
+
+		_, tourPath := crossRepoWorkspace(t, true)
+
+		code, stdout, stderr := run(t, "context", tourPath, "--step", "nope")
+		test.Eq(t, ExitErrors, code)
+		test.Eq(t, "", stdout)
+		test.StrContains(t, stderr, `no step "nope"`)
+	})
+}

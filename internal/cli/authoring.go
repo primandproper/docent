@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/primandproper/docent/internal/anchor"
+	"github.com/primandproper/docent/internal/briefing"
 	"github.com/primandproper/docent/internal/guide"
 	"github.com/primandproper/docent/internal/tour"
 	"github.com/primandproper/docent/internal/walk"
@@ -209,6 +210,61 @@ func (a *application) newResolveCommand() *cobra.Command {
 	cmd.Flags().BoolVar(&workingTree, "working-tree", false, "read files as they are on disk, not at each repo's ref")
 
 	return cmd
+}
+
+func (a *application) newContextCommand() *cobra.Command {
+	var (
+		stepRef     string
+		workingTree bool
+	)
+
+	cmd := &cobra.Command{
+		Use:   "context <tour>",
+		Short: "Print a tour as one document to hand to an LLM: its narrative, code and statuses.",
+		Long: "Context prints the whole tour as Markdown: what each step says, the code it shows\n" +
+			"at the commit it reads, and how each anchor resolved. Pipe or paste it into any LLM\n" +
+			"to ask about the tour. With --step it prints that step alone.\n\n" +
+			"The tour's own words are quoted line by line, so that whatever reads the document\n" +
+			"can tell them from Docent's.",
+		Example: "  docent context checkout-flow.tour | pbcopy\n" +
+			"  docent context checkout-flow.tour --step pricing",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.context(cmd.Context(), args[0], stepRef, workingTree)
+		},
+	}
+
+	cmd.Flags().StringVar(&stepRef, "step", "", "print only this step: its id, or its number counting from 1")
+	cmd.Flags().BoolVar(&workingTree, "working-tree", false, "read files as they are on disk, not at each repo's ref")
+
+	return cmd
+}
+
+func (a *application) context(ctx context.Context, arg, stepRef string, workingTree bool) error {
+	services, t, err := a.loadTour(ctx, arg)
+	if err != nil {
+		return err
+	}
+	defer services.Close()
+
+	services.Walker.SetWorkingTree(workingTree)
+
+	opts := &briefing.Options{Step: briefing.AllSteps}
+
+	if stepRef != "" {
+		if opts.Step, err = findStep(t, stepRef); err != nil {
+			return err
+		}
+	}
+
+	document, err := briefing.Render(ctx, services.Walker, t, opts)
+	if err != nil {
+		return err
+	}
+
+	_, err = io.WriteString(a.streams.Stdout, document)
+
+	return err
 }
 
 func (a *application) resolve(ctx context.Context, arg, stepRef string, asJSON, workingTree bool) error {

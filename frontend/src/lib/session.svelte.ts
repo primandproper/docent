@@ -1,5 +1,7 @@
 import { api, errorMessage } from './api';
 import type {
+  Agent,
+  AgentSession,
   FileView,
   Folder,
   MapMessage,
@@ -78,6 +80,8 @@ class Session {
       api.onChanged(() => void this.reload());
       api.onMap((message) => this.heard(message));
       api.onMapWindowClosed(() => (this.mapPopped = false));
+      api.onAgentOutput(({ id, data }) => this.agentSaid(id, data));
+      api.onAgentExit(({ id, code }) => this.agentExited(id, code));
       // A docent:// link, now or later, opens its tour.
       api.onOpen(() => void this.launch());
       await this.launch();
@@ -162,6 +166,10 @@ class Session {
   /** Opens a tour at a step. */
   async open(path: string, index = 0, record: Recording = true): Promise<void> {
     try {
+      if (path !== this.path) {
+        // An agent was told about the tour it was started on, not this one.
+        await this.stopAgent();
+      }
       const view = await api.openTour(path);
       this.cache.clear();
       this.view = view;
@@ -290,6 +298,7 @@ class Session {
   async close(record = true): Promise<void> {
     this.generation++;
     clearTimeout(this.readTimer);
+    await this.stopAgent();
     this.view = null;
     this.step = null;
     this.review = null;
@@ -324,6 +333,8 @@ class Session {
       this.vars = view.vars ?? [];
       this.review = view.review;
       this.error = '';
+      // A running agent was handed the tour as it was.
+      this.agentStale = this.agentSession !== null;
       await this.go(positionAfterReload(previous, view.tour?.steps ?? []), false);
     } catch (err) {
       this.error = errorMessage(err);
@@ -513,6 +524,147 @@ class Session {
             ? 'Opened in the default app'
             : 'Revealed in Finder';
       this.say(result.note ? `${result.note}. ${where}.` : `${where}.`);
+    } catch (err) {
+      this.error = errorMessage(err);
+    }
+  }
+
+  /** Whether the agent pane is showing. The reader's choice, kept across tours. */
+  agentShown = $state(false);
+  /** The agents installed, the reader's default first. */
+  agents = $state<Agent[]>([]);
+  /** The id of the agent picked to start next. */
+  agentChoice = $state('');
+  /** The agent that is running, or null. */
+  agentSession = $state<AgentSession | null>(null);
+  agentStarting = $state(false);
+  /** Whether the tour has changed on disk since the running agent was handed it. */
+  agentStale = $state(false);
+  /** Goes up each time the pane should take the keyboard. */
+  agentFocus = $state(0);
+
+  /** Where the agent's output goes: the pane's terminal, once there is one. */
+  private agentSink: ((data: Uint8Array | string) => void) | null = null;
+  /** Output that arrived before there was anywhere to put it, or before its session was known. */
+  private agentBacklog: { id: string; data: Uint8Array | string }[] = [];
+
+  /** Shows the agent pane and hands it the keyboard, or hides it. */
+  async toggleAgent(show = !this.agentShown): Promise<void> {
+    this.agentShown = show;
+    if (!show) {
+      return;
+    }
+    this.agentFocus++;
+    try {
+      this.agents = await api.agents();
+      if (!this.agents.some((agent) => agent.id === this.agentChoice)) {
+        this.agentChoice = this.agents[0]?.id ?? '';
+      }
+    } catch (err) {
+      this.error = errorMessage(err);
+    }
+  }
+
+  /** Gives the agent's output somewhere to go. The pane calls this once it has a terminal. */
+  attachAgent(sink: ((data: Uint8Array | string) => void) | null): void {
+    this.agentSink = sink;
+    this.drainAgent();
+  }
+
+  private drainAgent(): void {
+    const id = this.agentSession?.id;
+    if (!this.agentSink || !id) {
+      return;
+    }
+    for (const output of this.agentBacklog) {
+      if (output.id === id) {
+        this.agentSink(output.data);
+      }
+    }
+    this.agentBacklog = [];
+  }
+
+  private agentSaid(id: string, data: Uint8Array | string): void {
+    // An agent can print before the call that started it has answered, so
+    // what it says is kept until it is known to be the one running.
+    this.agentBacklog.push({ id, data });
+    this.drainAgent();
+  }
+
+  private agentExited(id: string, code: number): void {
+    if (this.agentSession?.id !== id) {
+      return;
+    }
+    this.agentSaid(
+      id,
+      `\r\n\x1b[2m[${this.agentSession.agent.name} stopped${code > 0 ? `, exit ${code}` : ''}]\x1b[0m\r\n`,
+    );
+    this.agentSession = null;
+    this.agentStale = false;
+  }
+
+  /**
+   * Starts the picked agent on the open tour in a terminal of this size. Only ever called because the reader
+   * pressed Start.
+   */
+  async startAgent(cols: number, rows: number): Promise<void> {
+    if (!this.path || !this.agentChoice || this.agentStarting) {
+      return;
+    }
+    this.agentStarting = true;
+    try {
+      this.agentSession = await api.startAgent(this.path, this.agentChoice, cols, rows);
+      this.agentStale = false;
+      this.drainAgent();
+      this.agentFocus++;
+    } catch (err) {
+      this.error = errorMessage(err);
+    } finally {
+      this.agentStarting = false;
+    }
+  }
+
+  async stopAgent(): Promise<void> {
+    if (!this.agentSession) {
+      return;
+    }
+    try {
+      await api.stopAgent();
+    } catch (err) {
+      this.error = errorMessage(err);
+    }
+  }
+
+  /** Types into the running agent's terminal. */
+  typeToAgent(data: string): void {
+    const id = this.agentSession?.id;
+    if (id) {
+      api.writeAgent(id, data).catch((err: unknown) => (this.error = errorMessage(err)));
+    }
+  }
+
+  resizeAgent(cols: number, rows: number): void {
+    const id = this.agentSession?.id;
+    if (id) {
+      // A resize that loses the race with the agent stopping is nothing to report.
+      api.resizeAgent(id, cols, rows).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Starts a question about the step on screen, for the reader to finish. Only the step's number is typed: the
+   * agent has the tour, and nothing of the tour's own is ever typed for the reader.
+   */
+  askAboutStep(): void {
+    this.typeToAgent(`About step ${this.index + 1} of ${this.stepCount}: `);
+    this.agentFocus++;
+  }
+
+  /** Puts the open tour on the clipboard as one document for an LLM. */
+  async copyContext(): Promise<void> {
+    try {
+      await api.copy(await api.context(this.path));
+      this.say('Copied the tour as context for an LLM.');
     } catch (err) {
       this.error = errorMessage(err);
     }

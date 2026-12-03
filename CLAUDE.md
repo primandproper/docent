@@ -22,6 +22,12 @@ product design and the source of truth for what gets built; milestones M0 to M6 
 - `internal/walk`: resolves a step against the code: which repo, which ref (`refs.go`), where in the file, plus
   the system map and each repo's state. The app and every CLI command go through it; keep it that way so they
   can't disagree.
+- `internal/briefing`: `Render` writes a tour out as one Markdown document for an LLM. `docent context`, the app's
+  Copy as context and the agent pane all hand over this document. Every line of the tour's own text is a quote line
+  and every line of code has a gutter: keep it so, it is what stops a tour passing for Docent's words.
+- `internal/agent`: `Launcher` starts a terminal agent in a PTY for the reader to ask about a tour (`session.go`). It
+  is the only place a long-lived process is started. Built-in presets fix their whole command line, read-only flags
+  included; custom agents come from the user config alone and are reported as unrestricted.
 - `internal/plan`: a plan's patches. `ParsePatch` reads git's diff format and `Build` applies changes in dependency
   order, strictly and in memory. It never runs git and never writes: `walk` gives it a reader for the code underneath.
 - `internal/mermaid`: a tolerant flowchart reader, only to check `mapFocus` ids.
@@ -82,7 +88,7 @@ make test_e2e ARGS=--ui # browser tests only
 ## Conventions
 
 - Every exported method of `app.Service` is callable from the webview. Anything the frontend must not be able to
-  do (open a folder without a dialog, queue a tour) stays unexported. `AddFolder` takes no path for that reason;
+  do (open a folder without a dialog, queue a tour) stays unexported. `AddFolder` takes no path for that reason, and `StartAgent` takes an agent's id, never a command;
   `KeepFolder` and `RemoveFolder` take a root but only act on a folder that is already open.
 - The app never writes config, and makes one edit to a tour: `Service.Review` appends a `reviewedBy` entry and
   stamps it. Its other writes are a `git fetch` or `git clone`, and `library.json`, its own list of folders. All
@@ -94,6 +100,14 @@ make test_e2e ARGS=--ui # browser tests only
 - A review is only accepted once every step was read in this run of the app. The frontend reports a step read after
   it has stayed on screen (`READ_AFTER_MS`), but `Service` keeps the count and is what refuses: it resets when the
   tour file changes or the working-tree toggle flips, and it is never saved.
+- The agent pane (`AgentPane.svelte`, `internal/app/agents.go`) is a terminal, not a chat: the agent is the reader's
+  own program with its own sign-in, so the app holds no key and the CSP is unchanged. The webview names an agent by id
+  and never supplies a command. An agent only starts when the reader presses Start, and one Docent doesn't restrict is
+  confirmed in a system dialog (`Host.Confirm`), which the webview can't answer. A built-in preset must not be able
+  to write, run or fetch: add a harness to `presetList` only after checking its read-only mode against the harness
+  itself. Nothing of a tour's own text is ever typed into the terminal.
+- The app's one temporary file is the tour's context for a running agent: outside any repo, mode 0600, removed when
+  the agent stops.
 - A step's code is read at its ref's commit, never from the checkout, unless the working-tree toggle is on.
 - A step of a plan (`kind: plan`) that names a `change` reads its file as that change leaves it: the code at the ref
   with the patches of the change and everything it depends on applied (`walk/plan.go`). The ref is tried first and the
@@ -133,6 +147,8 @@ make test_e2e ARGS=--ui # browser tests only
   `gitsrc.Memory`, `tour.MemoryStore`.
 - `internal/tour/testdata/corpus` is real-world tours, byte for byte, with `manifest.json` recording their source
   and `licenses/` their license texts. Don't edit them; `TestCorpus` is the proof that the format is a superset.
+- Tests never start a real agent or ask the reader's shell for its PATH: pass an `agent.System` (`cli.Options.AgentSystem`)
+  or a fake `agent.Launcher` (`Service.setAgents`). The session tests run `/bin/sh` as a custom agent.
 - CLI tests pass `UserConfigPath` and `LogDir` so they never touch the real `~/.config/docent` or log folder. Keep
   new tests hermetic the same way.
 - Browser tests run the production bundle in WebKit with `--mode mock`, which swaps `src/lib/backend.ts` for

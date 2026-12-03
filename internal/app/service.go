@@ -16,6 +16,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/primandproper/docent/internal/agent"
 	"github.com/primandproper/docent/internal/anchor"
 	"github.com/primandproper/docent/internal/core"
 	"github.com/primandproper/docent/internal/diag"
@@ -288,6 +289,11 @@ type (
 		// ToggleMapWindow opens the window that shows only the system map, or
 		// closes it if it is open.
 		ToggleMapWindow func()
+		// Emit sends an event to the frontend.
+		Emit func(name string, data any)
+		// Confirm asks the reader a yes-or-no question in a dialog of the
+		// system's, which the webview can't answer for them.
+		Confirm func(title, message, yes string) bool
 	}
 
 	Service struct {
@@ -299,15 +305,25 @@ type (
 		library  library.Store
 		pending  LaunchRequest
 		launcher editor.Launcher
-		logger   logging.Logger
-		tracer   tracing.Tracer
-		open     map[string]*tour.Tour
-		progress map[string]*progress
+		// agents starts the agent the reader discusses a tour with. Nil
+		// means none can be.
+		agents agent.Launcher
+		// agent is the one that is running, or nil.
+		agent *running
+		// confirmedAgents are the unrestricted agents the reader has agreed
+		// to in this run of the app.
+		confirmedAgents map[string]bool
+		logger          logging.Logger
+		tracer          tracing.Tracer
+		open            map[string]*tour.Tour
+		progress        map[string]*progress
 		// write saves a tour. Tests replace it.
 		write func(path string, raw *orderedjson.Value) error
 		// folders are the open folders, in the order the picker shows them.
 		folders []*folder
 		mu      sync.Mutex
+		// agentSeq numbers agent sessions.
+		agentSeq int
 		// workingTree mirrors the walkers' toggle, for reporting.
 		workingTree bool
 	}
@@ -325,6 +341,8 @@ func NewService(root string, services *core.Core, launcher editor.Launcher, logg
 		open:     map[string]*tour.Tour{},
 		progress: map[string]*progress{},
 		write:    tour.Write,
+
+		confirmedAgents: map[string]bool{},
 	}
 
 	if root != "" {

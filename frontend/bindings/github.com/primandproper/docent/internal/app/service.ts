@@ -7,6 +7,9 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as agent$0 from "../agent/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as editor$0 from "../editor/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -33,6 +36,14 @@ export function AddFolder(): $CancellablePromise<$models.Folder[] | null> {
 }
 
 /**
+ * Agents lists the agents the reader could discuss a tour with, their
+ * default first.
+ */
+export function Agents(): $CancellablePromise<agent$0.Agent[] | null> {
+    return $Call.ByID(1885283798);
+}
+
+/**
  * Browse lists a directory of the repo a step's code is in, at the ref the
  * step is read at. dir is relative to that repo's root; "" is the root.
  */
@@ -54,6 +65,14 @@ export function BrowseFile(path: string, index: number, extra: number, file: str
  */
 export function Clone(path: string, repo: string): $CancellablePromise<void> {
     return $Call.ByID(254612477, path, repo);
+}
+
+/**
+ * Context writes an open tour out as one document for an LLM: what `docent
+ * context` prints, read the way the reader is reading it now.
+ */
+export function Context(path: string): $CancellablePromise<string> {
+    return $Call.ByID(2262033907, path);
 }
 
 /**
@@ -157,6 +176,13 @@ export function RemoveFolder(root: string): $CancellablePromise<$models.Folder[]
 }
 
 /**
+ * ResizeAgent tells a running agent its terminal changed size.
+ */
+export function ResizeAgent(id: string, cols: number, rows: number): $CancellablePromise<void> {
+    return $Call.ByID(4013462969, id, cols, rows);
+}
+
+/**
  * Review vouches for an open tour in the reader's name: it appends a
  * `reviewedBy` entry and stamps the tour, as `docent review` does. It is the
  * only edit the app ever makes to a tour, the frontend calls it only once the
@@ -185,11 +211,32 @@ export function SetWorkingTree(on: boolean): $CancellablePromise<void> {
 }
 
 /**
+ * StartAgent starts an agent on an open tour, in a terminal of cols by rows,
+ * and ends the one that was running. The frontend calls it only when the
+ * reader asks. It names an agent by id and a tour that is open, and nothing
+ * else: what is run comes from Docent's presets or the reader's own config,
+ * and what the agent is told comes from the tour as Docent reads it.
+ * 
+ * An agent Docent doesn't restrict is confirmed in a dialog of the system's,
+ * once per run of the app, which nothing in the webview can answer.
+ */
+export function StartAgent(path: string, agentID: string, cols: number, rows: number): $CancellablePromise<$models.AgentSession | null> {
+    return $Call.ByID(53610773, path, agentID, cols, rows);
+}
+
+/**
  * Step resolves one step of a tour OpenTour has loaded. It answers from that
  * load, so the indices the frontend holds stay meaningful until it reopens.
  */
 export function Step(path: string, index: number): $CancellablePromise<$models.StepView | null> {
     return $Call.ByID(281129058, path, index);
+}
+
+/**
+ * StopAgent ends the running agent, if there is one.
+ */
+export function StopAgent(): $CancellablePromise<void> {
+    return $Call.ByID(3978875705);
 }
 
 /**
@@ -199,4 +246,11 @@ export function Step(path: string, index: number): $CancellablePromise<$models.S
  */
 export function ToggleMapWindow(): $CancellablePromise<void> {
     return $Call.ByID(1347010430);
+}
+
+/**
+ * WriteAgent types into a running agent's terminal: the reader's keys.
+ */
+export function WriteAgent(id: string, data: string): $CancellablePromise<void> {
+    return $Call.ByID(1994361556, id, data);
 }

@@ -463,6 +463,8 @@ func (s *Service) opened() {
 
 // close stops every folder's services.
 func (s *Service) close() {
+	s.StopAgent()
+
 	s.mu.Lock()
 	folders, bare := slices.Clone(s.folders), s.bare
 	s.mu.Unlock()
