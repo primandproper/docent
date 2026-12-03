@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/primandproper/docent/internal/agent"
 	"github.com/primandproper/docent/internal/app"
 	"github.com/primandproper/docent/internal/core"
 	"github.com/primandproper/docent/internal/logs"
@@ -72,6 +73,9 @@ type (
 		Secrets secrets.Store
 		// Getenv overrides os.Getenv for what the services read. Tests set it.
 		Getenv func(string) string
+		// AgentSystem overrides how `docent doctor` looks for agents. Tests
+		// set it, so they never ask the shell of whoever is running them.
+		AgentSystem agent.System
 		// Args are the command-line arguments, without the program name.
 		Args []string
 	}
@@ -86,6 +90,7 @@ type (
 		systemLogger   *slog.Logger
 		secrets        secrets.Store
 		getenv         func(string) string
+		agentSystem    agent.System
 		logDir         string
 		userConfigPath string
 		libraryPath    string
@@ -106,6 +111,7 @@ func Execute(ctx context.Context, opts *Options) int {
 		libraryPath:    opts.LibraryPath,
 		secrets:        opts.Secrets,
 		getenv:         opts.Getenv,
+		agentSystem:    opts.AgentSystem,
 		tracerProvider: tracingnoop.NewTracerProvider(),
 	}
 	defer a.shutdown()
@@ -169,6 +175,7 @@ func (a *application) newRootCommand() *cobra.Command {
 		a.newOpenCommand(),
 		a.newValidateCommand(),
 		a.newResolveCommand(),
+		a.newContextCommand(),
 		a.newNewCommand(),
 		a.newFmtCommand(),
 		a.newStampCommand(),

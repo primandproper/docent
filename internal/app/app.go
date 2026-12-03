@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/primandproper/docent/internal/agent"
 	"github.com/primandproper/docent/internal/core"
 	"github.com/primandproper/docent/internal/editor"
 	"github.com/primandproper/docent/internal/library"
@@ -81,6 +82,9 @@ func Run(ctx context.Context, opts *Options) error {
 
 	service := NewService("", bare, editor.NewLauncher(bare.Config, opts.Logger, opts.TracerProvider), opts.Logger, opts.TracerProvider)
 	service.setLibrary(library.NewStore(libraryPath, opts.Logger, opts.TracerProvider))
+	// Agents are the reader's own choice, from their own config: no folder's
+	// docent.json has a say, so one launcher serves every folder.
+	service.setAgents(agent.NewLauncher(bare.Config, opts.Logger, opts.TracerProvider))
 
 	defer service.close()
 
@@ -213,6 +217,17 @@ func Run(ctx context.Context, opts *Options) error {
 	service.setHost(&Host{
 		Rebuild:         rebuild,
 		ToggleMapWindow: toggleMapWindow,
+		Emit:            func(name string, data any) { wails.Event.Emit(name, data) },
+		Confirm: func(title, message, yes string) bool {
+			answer := make(chan bool, 1)
+
+			dialog := wails.Dialog.Warning().SetTitle(title).SetMessage(message).AttachToWindow(window)
+			dialog.AddButton(yes).OnClick(func() { answer <- true })
+			dialog.SetCancelButton(dialog.AddButton("Cancel").OnClick(func() { answer <- false }))
+			dialog.Show()
+
+			return <-answer
+		},
 		Launcher: func(current *core.Core) editor.Launcher {
 			return editor.NewLauncher(current.Config, opts.Logger, opts.TracerProvider)
 		},

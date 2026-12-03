@@ -1,6 +1,7 @@
 // The frontend's view of Go. Everything else imports from here; the calls
 // themselves live in ./backend, which browser tests swap for a recorded one.
 import type {
+  AgentSession,
   FileView,
   Folder,
   ReviewState,
@@ -9,6 +10,7 @@ import type {
   TourView,
   VarView,
 } from '../../bindings/github.com/primandproper/docent/internal/app';
+import type { Agent } from '../../bindings/github.com/primandproper/docent/internal/agent';
 import type { Editor, Result as EditorResult } from '../../bindings/github.com/primandproper/docent/internal/editor';
 import type { Entry } from '../../bindings/github.com/primandproper/docent/internal/gitsrc';
 import type { Card } from '../../bindings/github.com/primandproper/docent/internal/links';
@@ -16,6 +18,7 @@ import type { Status as FlagStatus } from '../../bindings/github.com/primandprop
 import { backend } from './backend';
 
 export type {
+  AgentSession,
   AnchorView,
   FileView,
   Folder,
@@ -26,6 +29,7 @@ export type {
   TourView,
   VarView,
 } from '../../bindings/github.com/primandproper/docent/internal/app';
+export type { Agent } from '../../bindings/github.com/primandproper/docent/internal/agent';
 export type { Editor, Result as EditorResult } from '../../bindings/github.com/primandproper/docent/internal/editor';
 export type {
   ChangeState,
@@ -66,6 +70,18 @@ export type MapMessage =
   | { kind: 'go'; index: number }
   | { kind: 'step'; by: 1 | -1 }
   | { kind: 'zoom' };
+
+/** What a running agent printed: bytes, which may stop halfway through a character. */
+export interface AgentOutput {
+  id: string;
+  data: Uint8Array;
+}
+
+/** An agent that has stopped, and the exit code it stopped with. */
+export interface AgentExit {
+  id: string;
+  code: number;
+}
 
 export interface Api {
   /** The folders of tours that are open, in the order to show them. */
@@ -108,6 +124,23 @@ export interface Api {
   /** Opens an http(s) URL in the system browser. Anything else is refused. */
   openExternal(url: string): Promise<void>;
   copy(text: string): Promise<void>;
+  /** The open tour as one document for an LLM: what `docent context` prints. */
+  context(path: string): Promise<string>;
+  /** The agents installed that a tour can be discussed with, the reader's default first. */
+  agents(): Promise<Agent[]>;
+  /**
+   * Starts an agent on the open tour in a terminal of this size, ending the one that was running. Call only when
+   * the reader asks. Go confirms an agent Docent doesn't restrict in a dialog of its own.
+   */
+  startAgent(path: string, agentID: string, cols: number, rows: number): Promise<AgentSession>;
+  /** Types into the running agent's terminal. */
+  writeAgent(id: string, data: string): Promise<void>;
+  resizeAgent(id: string, cols: number, rows: number): Promise<void>;
+  stopAgent(): Promise<void>;
+  /** Calls back with what an agent prints, in order. */
+  onAgentOutput(callback: (output: AgentOutput) => void): () => void;
+  /** Calls back when an agent stops, whoever stopped it. */
+  onAgentExit(callback: (exit: AgentExit) => void): () => void;
   /** The tour the app was asked to open from outside (`docent open`, a docent:// link), once. */
   launch(): Promise<{ tour: string; step: string }>;
   /**

@@ -3,6 +3,9 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as agent$0 from "../agent/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as anchor$0 from "../anchor/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
@@ -19,6 +22,17 @@ import * as tour$0 from "../tour/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as walk$0 from "../walk/models.js";
+
+/**
+ * AgentSession is an agent that has been started.
+ */
+export interface AgentSession {
+    /**
+     * ID names the session in every later call and event.
+     */
+    "id": string;
+    "agent": agent$0.Agent;
+}
 
 /**
  * AnchorView is one of a step's extra anchors, ready to show as a tab.

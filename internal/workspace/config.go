@@ -32,6 +32,7 @@ type (
 		Vars         map[string]string `json:"vars"`
 		Integrations Integrations      `json:"integrations"`
 		Editors      Editors           `json:"editors"`
+		Agents       Agents            `json:"agents"`
 		RepoRoots    []string          `json:"repoRoots"`
 		TourPaths    []string          `json:"tourPaths"`
 	}
@@ -86,6 +87,27 @@ type (
 	CustomEditor struct {
 		_    struct{} `json:"-"`
 		Argv []string `json:"argv"`
+	}
+
+	// Agents is the configuration of the agent pane: which terminal agent
+	// discusses a tour with the reader. Only the user config's is honored.
+	Agents struct {
+		_ struct{} `json:"-"`
+		// Custom defines agents by command and arguments, run without a shell.
+		Custom map[string]CustomAgent `json:"custom"`
+		// Default is the agent the pane offers first.
+		Default string `json:"default"`
+	}
+
+	// CustomAgent is an agent the reader defined. Docent runs it as written:
+	// whether it can change anything is up to its own arguments.
+	CustomAgent struct {
+		_ struct{} `json:"-"`
+		// Command is the executable: a name on the PATH, or a path.
+		Command string `json:"command"`
+		// Args are its arguments. "{{context_file}}" becomes the path of a
+		// file holding the tour as `docent context` prints it.
+		Args []string `json:"args"`
 	}
 
 	// Config is the effective configuration for one opened folder: the
@@ -282,6 +304,20 @@ func (c *Config) DefaultEditor() string {
 // arrives with a cloned repo, and Docent never runs anything a repo brought.
 func (c *Config) CustomEditors() map[string]CustomEditor {
 	return c.User.Editors.Custom
+}
+
+// CustomAgents are the agents the reader defined. Only the user config is
+// consulted, for the reason CustomEditors gives: a command in a workspace file
+// would arrive with a cloned repo.
+func (c *Config) CustomAgents() map[string]CustomAgent {
+	return c.User.Agents.Custom
+}
+
+// DefaultAgent is the agent the reader prefers, or "". It is the user
+// config's alone: a workspace file must not be able to steer the reader from
+// an agent Docent restricts to one it doesn't.
+func (c *Config) DefaultAgent() string {
+	return c.User.Agents.Default
 }
 
 // EditorFor returns the editor the rules choose for a file, or "". Workspace

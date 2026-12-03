@@ -7,6 +7,7 @@ export {
 };
 
 export type {
+    AgentSession,
     AnchorView,
     FileView,
     Folder,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { session } from '../lib/session.svelte';
+  import AgentPane from './AgentPane.svelte';
   import CodeArea from './CodeArea.svelte';
   import Freshness from './Freshness.svelte';
   import HistoryNav from './HistoryNav.svelte';
@@ -25,6 +26,12 @@
   const reviewers = $derived((tour?.reviewedBy ?? []).map((review) => review.name));
 
   let showProblems = $state(false);
+  // The pane is made the first time it is shown, and then kept, so hiding it loses nothing the agent said.
+  let agentMade = $state(false);
+
+  $effect(() => {
+    agentMade ||= session.agentShown;
+  });
 </script>
 
 <div class="walk">
@@ -85,6 +92,14 @@
     {/if}
     <button
       class="toggle"
+      aria-pressed={session.agentShown}
+      onclick={() => session.toggleAgent()}
+      title="Ask an agent about this tour, in a terminal under it (a, or ⌃` from anywhere)"
+    >
+      Ask
+    </button>
+    <button
+      class="toggle"
       aria-pressed={session.view?.workingTree ?? false}
       onclick={() => session.setWorkingTree(!session.view?.workingTree)}
       title="Read files as they are on disk, uncommitted changes included, instead of at each repo's ref"
@@ -97,7 +112,7 @@
         {diagnostics.length === 1 ? 'problem' : 'problems'} in this file
       </button>
     {/if}
-    <span class="hint"><kbd>j</kbd><kbd>k</kbd> step <kbd>g</kbd> go to <kbd>o</kbd> open</span>
+    <span class="hint"><kbd>j</kbd><kbd>k</kbd> step <kbd>g</kbd> go to <kbd>o</kbd> open <kbd>a</kbd> ask</span>
   </header>
 
   {#if showProblems && diagnostics.length > 0}
@@ -132,6 +147,10 @@
       <Narrative wide={!hasPane && !mapLarge} />
     </div>
   </div>
+
+  {#if agentMade}
+    <AgentPane />
+  {/if}
 </div>
 
 <style>

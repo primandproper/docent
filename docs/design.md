@@ -30,7 +30,7 @@ Docent is a native desktop app (macOS only in v1) for walking guided tours of co
 
 ## Users and use cases
 
-The primary user is an engineer who needs a working mental model of a feature spread across many services. Secondary users are teammates who consume shared tours. Agents are authors, not readers.
+The primary user is an engineer who needs a working mental model of a feature spread across many services. Secondary users are teammates who consume shared tours. Agents are authors. An agent can also be asked about a tour by the person walking it (see Asking an agent), but only to discuss it: it reads, and the tour is not its to change.
 
 | Use case | Who | Flow |
 | --- | --- | --- |
@@ -68,9 +68,19 @@ The highlighted map node and the highlighted code band always describe the same 
 - **System map (collapsible, docked above the narrative):** one diagram per tour. The current step's nodes and edges are highlighted and visited ones are dimmed. Clicking a node jumps to the first step that focuses it. It can zoom in on what the current step focuses and follow the tour from there, take the centre pane, or be popped out into a window of its own that floats above the main one and still follows, and drives, the tour.
 - **Content-only steps** hide the code pane and give the narrative full width, which works like a slide.
 
-**Keyboard:** `j`/`k` or arrow keys move between steps, `g` goes to a step, `o` opens in editor, `m` toggles the map, `z` zooms it in on the current step, `⌃Z` pops it out into its own window, `/` searches tours, `⌘R` reloads, and `⌘[`/`⌘]` (or `⌘←`/`⌘→`, and the arrows in the header) move back and forward through navigation history. Stepping through a tour moves the current history entry along instead of adding one, so going back from a tour reached by a link returns to the step the link was on, then to wherever came before, and in the end to the tour picker.
+**Keyboard:** `j`/`k` or arrow keys move between steps, `g` goes to a step, `o` opens in editor, `a` opens the agent pane and `⌃\`` shows or hides it from anywhere, `m` toggles the map, `z` zooms it in on the current step, `⌃Z` pops it out into its own window, `/` searches tours, `⌘R` reloads, and `⌘[`/`⌘]` (or `⌘←`/`⌘→`, and the arrows in the header) move back and forward through navigation history. Stepping through a tour moves the current history entry along instead of adding one, so going back from a tour reached by a link returns to the step the link was on, then to wherever came before, and in the end to the tour picker.
 
 **Live reload.** Docent watches tour files and their referenced Markdown. On change, it re-parses and keeps your position by step `id` (by index if there's no id). This makes the app the preview loop for both agents and people editing by hand.
+
+**Asking an agent.** A reader who doesn't follow a step can ask about it without leaving the tour. **Ask** (`a`) opens a pane under the tour with a terminal in it, and **Start** runs a terminal agent there with the tour in hand.
+
+- **It is a terminal, not a chat.** The agent is a program of the reader's own, with its own sign-in, making its own requests. Docent draws its terminal and nothing more, so the app holds no key and its CSP is unchanged. Nothing is started, and so nothing is sent, until the reader presses Start.
+- **What the agent is given.** The tour as `docent context` prints it (see CLI): each step's narrative, the code it shows at the commit it reads, and how its anchor resolved. That is what the reader is looking at, which the checkout on disk may not be. It is written to a file only the reader can open, outside any repo, which is deleted when the agent stops.
+- **The agent only reads.** A built-in agent is started with the tools that read files and no others: it can't edit, run a command or fetch a page. Fixing a tour is the natural next thing to want, and it is kept out on purpose: a review is only worth something if the tour under review holds still, and the agent is reading text a stranger may have written. When a discussion finds a problem, the reader asks for a description of the fix and hands it to whoever authors.
+- **The reader picks the agent, never the tour.** Built-in presets (Claude Code, OpenCode) are offered when they are installed. Each one's command line is fixed in Docent, and a harness is only built in once its read-only mode has been checked against the harness itself. Others are defined in the user config as a command and arguments, with `{{context_file}}` standing for the tour's file. Docent runs those as written and can't restrict them, so the pane marks them **Not restricted by Docent** and a system dialog confirms the first start of each in a run of the app. The webview only ever names an agent: a command never comes from it, from a tour or from `docent.json`.
+- **The step on screen.** **Ask about this step** types "About step 3 of 12: " into the terminal for the reader to finish. Nothing of the tour's own is ever typed for them, and nothing is typed without a click.
+- **One agent at a time**, which ends when the reader stops it, leaves the tour or quits. If the tour changes on disk while it runs, the pane says the agent has the old one.
+- **Copy as context** puts the same document on the clipboard, for an LLM that isn't a terminal agent.
 
 **Choosing an editor.** The reader picks the editor, never the tour. A shared tour can't know who has IntelliJ installed, and an editor command inside a tour would be code execution from untrusted input.
 
@@ -392,7 +402,7 @@ The bindings layer is the trust boundary. The CLI skips it and calls the same se
 
 ## CLI and agent authoring
 
-Agents author through the CLI and files; people review in the app. The app never writes config (only its own list of folders), and its one edit to a tour is the review a reader signs with **Mark reviewed**, so a tour otherwise changes only through an editor, an agent, or an explicit CLI command.
+Agents author through the CLI and files; people review in the app, where they can ask an agent about what they are reading. The app never writes config (only its own list of folders), and its one edit to a tour is the review a reader signs with **Mark reviewed**, so a tour otherwise changes only through an editor, an agent, or an explicit CLI command.
 
 | Command | Does |
 | --- | --- |
@@ -400,6 +410,7 @@ Agents author through the CLI and files; people review in the app. The app never
 | `docent open <tour> [--step <id>] [--var k=v]` | Open a specific tour and step. The `docent://open?tour=…&step=…` URL scheme does the same thing. |
 | `docent validate [paths…] [--json] [--strict]` | Check the schema, that repos resolve, that files exist at the ref, that lines are in range, that each `pattern` matches exactly once, that `mapFocus` ids exist in the map, and that visual bodies validate. Exit code 0 means clean, 1 means errors, 2 means warnings under `--strict`. |
 | `docent resolve <tour> --step <id>` | Print the resolved code for a step, with line numbers and drift status. This is how an agent checks that an anchor points where it thinks. |
+| `docent context <tour> [--step <id>]` | Print the tour as one Markdown document to hand to an LLM: each step's narrative, its code at the commit it reads with line numbers, and its status. The tour's own words are quoted line by line and every line of code has a gutter, so a reader of the document can tell what the tour said from what Docent says. `--step` prints one step. No network and no particular LLM. |
 | `docent new <slug>` | Scaffold `<slug>.tour`, a `<slug>/` folder and a map stub: in `.tours/`, or beside the tours already in the current folder (`--here` forces that). |
 | `docent fmt` | Canonicalize formatting. Changes no values. |
 | `docent stamp <tour> [--hashes]` | Move each repo's `stamp` to the commit its `ref` resolves to now. `--hashes` also records `contentHash` on each anchor at that commit (see drift). Moving a stamp without `--hashes` clears the old hashes, because a hash describes the code at its stamp. |
@@ -467,9 +478,10 @@ Tours are untrusted input from teammates, agents and strangers, so opening one m
 **Security rules**
 
 - No execution from tours: CodeTour `commands` and `when` are ignored, there are no script embeds, and the editor template comes only from user config.
+- An agent is the one long-lived process Docent starts, and only when the reader presses Start. Its command comes from a built-in preset or the user config. A tour's text reaches it as data: the context document marks every line that came from the tour, and a built-in agent has no tool that writes, runs or fetches, so a tour that tells it to do something gives it nothing to do it with.
 - Markdown is sanitized and Mermaid runs at `securityLevel: strict`.
 - Links open only `http`/`https` in the system browser. A card always shows its resolved host before you click it.
-- Network access is two things only. One is a `git fetch` or `git clone` that Docent offers and the reader confirms. The other is a read from an integration the reader set up, at the host the reader configured, carrying only identifiers Docent validated (see Integrations). With no integration set up, opening a tour reaches no network.
+- Network access is two things only. One is a `git fetch` or `git clone` that Docent offers and the reader confirms. The other is a read from an integration the reader set up, at the host the reader configured, carrying only identifiers Docent validated (see Integrations). With no integration set up, opening a tour reaches no network. An agent the reader starts is a program of their own and talks to its own service; Docent itself sends it nothing over the network.
 - A credential is read from the environment or the operating system's credential store, never from a tour, `docent.json` or `config.json`, and it never reaches the webview or a log. Only a CLI command stores one.
 - File reads are confined to resolved repo roots (see drift).
 - The webview runs a strict CSP: no remote scripts, no iframes. The [Wails 3.0.0 notes](https://newreleases.io/project/github/wailsapp/wails/release/v3.0.0) say one advisory about cross-origin child frames on Linux is only partly fixed, and Docent uses no iframes.
@@ -531,7 +543,7 @@ Decided on Nov 16, 2026:
 | Where cross-repo tours live | A dedicated tours repo, listed in `tourPaths`. |
 | Forges | GitHub only for permalinks. |
 | Platforms | macOS only for v1. |
-| Does the app write files? | Not tours or config: those change through the CLI, an editor or an agent. It offers `git clone` for missing repos and `git fetch` for stale refs, and runs either only when the reader confirms. |
+| Does the app write files? | Not tours or config: those change through the CLI, an editor or an agent. It offers `git clone` for missing repos and `git fetch` for stale refs, and runs either only when the reader confirms. An agent the reader starts is handed the tour in a temporary file outside any repo, deleted when the agent stops. |
 | Map edge ids | Mermaid's own edge-id syntax (`api e1@--> queue`); `mapFocus` names `e1`. |
 | `stamp` and `contentHash` | Separate operations: `docent stamp` moves repo stamps, `--hashes` also records anchor hashes, and `docent fmt` only formats. |
 | Observability | primitives-go's `observability` package. |

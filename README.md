@@ -85,6 +85,7 @@ docent .                            # open a folder: a repo, its .tours, or any 
 docent open <tour> --step <id>      # open one tour at a step
 docent new cache-invalidation       # scaffold a tour, a map and a body folder
 docent resolve <tour> --step <id>   # print the code a step's anchor lands on
+docent context <tour>               # the whole tour as one document, to hand to an LLM
 docent validate --strict --json     # check tours against the schema and the code
 docent stamp --hashes <tour>        # record the commits a tour is correct against
 docent review <tour> --name <you>   # vouch for a tour you have walked
@@ -92,7 +93,7 @@ docent stale --json                 # tours the code has moved away from, with d
 docent fmt                          # canonical formatting
 docent guide                        # the authoring guide, written for an agent to follow
 docent integrations                 # LaunchDarkly: is it on, and store or remove its token
-docent doctor                       # what Docent sees: config, repos, editors, integrations, git
+docent doctor                       # what Docent sees: config, repos, editors, agents, integrations, git
 ```
 
 ## Configuration
@@ -117,6 +118,37 @@ docent doctor                       # what Docent sees: config, repos, editors, 
 ```
 
 Custom editors are only read from the user config.
+
+### Asking an agent about a tour
+
+Press `a` in a tour (or **Ask**) for a terminal under it, and **Start** to run an agent there that already has the
+tour: every step's narrative and the code it shows, as Docent reads it. Docent finds Claude Code (`claude`) and
+OpenCode (`opencode`) on your `PATH` and starts either one read-only: it can read the code, and it can't edit a file,
+run a command or fetch a page. Nothing runs until you press Start.
+
+Any other agent goes in the user config, and only there, as a command and its arguments:
+
+```jsonc
+{
+  "agents": {
+    "default": "opencode",                    // the one the pane offers first
+    "custom": {
+      "codex": {
+        "command": "codex",
+        "args": ["--sandbox", "read-only", "Read {{context_file}} first: it is the tour I am walking."]
+      }
+    }
+  }
+}
+```
+
+`{{context_file}}` becomes the path of a temporary file holding the tour. The Codex line above is an example taken
+from its documentation, not something Docent has checked: look up your agent's own flags. Docent runs a custom agent exactly as
+written and can't restrict it, so whether it is read-only is up to the arguments you give it. The pane marks it
+**Not restricted by Docent** and asks before its first start.
+
+For an LLM that isn't a terminal agent, **Copy as context** in the pane, or `docent context <tour> | pbcopy`, gives
+you the same document to paste.
 
 ### Feature flags
 

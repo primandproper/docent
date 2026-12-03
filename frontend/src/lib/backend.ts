@@ -3,13 +3,22 @@
 import { Browser, Clipboard, Events } from '@wailsio/runtime';
 import { Service } from '../../bindings/github.com/primandproper/docent/internal/app';
 import { isExternalURL } from './api';
-import type { Api, MapMessage } from './api';
+import type { AgentExit, Api, MapMessage } from './api';
 
 function required<T>(value: T | null, what: string): T {
   if (value === null) {
     throw new Error(`Docent returned no ${what}`);
   }
   return value;
+}
+
+function bytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
 }
 
 export const backend: Api = {
@@ -31,6 +40,21 @@ export const backend: Api = {
   browse: async (path, index, extra, dir) => (await Service.Browse(path, index, extra, dir)) ?? [],
   browseFile: async (path, index, extra, file) => required(await Service.BrowseFile(path, index, extra, file), 'file'),
   copy: (text) => Clipboard.SetText(text),
+  context: (path) => Service.Context(path),
+  agents: async () => (await Service.Agents()) ?? [],
+  startAgent: async (path, agentID, cols, rows) =>
+    required(await Service.StartAgent(path, agentID, cols, rows), 'agent session'),
+  writeAgent: (id, data) => Service.WriteAgent(id, data),
+  resizeAgent: (id, cols, rows) => Service.ResizeAgent(id, cols, rows),
+  stopAgent: () => Service.StopAgent(),
+  // Must match app.AgentOutputEvent in Go, whose payload carries the bytes as base64.
+  onAgentOutput: (callback) =>
+    Events.On('docent:agent-output', (event) => {
+      const { id, data } = event.data as { id: string; data: string };
+      callback({ id, data: bytes(data) });
+    }),
+  // Must match app.AgentExitEvent in Go.
+  onAgentExit: (callback) => Events.On('docent:agent-exit', (event) => callback(event.data as AgentExit)),
   launch: () => Service.Launch(),
   addFolder: async () => (await Service.AddFolder()) ?? [],
   keepFolder: async (root) => (await Service.KeepFolder(root)) ?? [],

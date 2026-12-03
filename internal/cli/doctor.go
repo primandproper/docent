@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/primandproper/docent/internal/agent"
 	"github.com/primandproper/docent/internal/editor"
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/library"
@@ -22,7 +23,7 @@ import (
 func (a *application) newDoctorCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor [path]",
-		Short: "Show what Docent sees: config, repos, editors, integrations, git and the webview.",
+		Short: "Show what Docent sees: config, repos, editors, agents, integrations, git and the webview.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "."
@@ -123,6 +124,26 @@ func (a *application) doctor(ctx context.Context, path string) error {
 	line("installed", orNone(strings.Join(names, ", ")))
 	line("default", orNone(cfg.DefaultEditor()))
 	line("rules", fmt.Sprintf("%d in the workspace file, %d in the user config", len(cfg.Workspace.Editors.Rules), len(cfg.User.Editors.Rules)))
+
+	b.WriteString("\nagents\n")
+
+	agents := agent.NewLauncher(cfg, a.log(), a.tracerProvider)
+	if a.agentSystem != nil {
+		agents = agent.NewLauncherOn(a.agentSystem, cfg, a.log(), a.tracerProvider)
+	}
+
+	found := agents.Detect(ctx)
+	described := make([]string, len(found))
+
+	for i := range found {
+		described[i] = found[i].ID
+		if !found[i].Restricted {
+			described[i] += " (custom, not restricted by Docent)"
+		}
+	}
+
+	line("installed", orNone(strings.Join(described, ", ")))
+	line("default", orNone(cfg.DefaultAgent()))
 
 	b.WriteString("\nintegrations: " + flags.LaunchDarkly + "\n")
 

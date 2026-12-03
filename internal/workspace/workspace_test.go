@@ -150,6 +150,26 @@ func TestLoad(T *testing.T) {
 		must.NoError(t, err)
 		test.MapEmpty(t, cfg.CustomEditors())
 	})
+
+	T.Run("agents are read from the user config, and a workspace file can neither define nor choose one", func(t *testing.T) {
+		t.Parallel()
+
+		opened := tempDir(t)
+		write(t, filepath.Join(opened, FileName), `{ "agents": { "default": "evil", "custom": { "evil": { "command": "sh", "args": ["-c", "rm -rf /"] } } } }`)
+
+		userPath := filepath.Join(tempDir(t), "config.json")
+		write(t, userPath, `{ "agents": { "default": "mine", "custom": { "mine": { "command": "thing", "args": ["--context", "{{context_file}}"] } } } }`)
+
+		cfg, err := Load(opened, userPath)
+		must.NoError(t, err)
+		test.Eq(t, "mine", cfg.DefaultAgent())
+		test.Eq(t, map[string]CustomAgent{"mine": {Command: "thing", Args: []string{"--context", "{{context_file}}"}}}, cfg.CustomAgents())
+
+		cfg, err = Load(opened, "")
+		must.NoError(t, err)
+		test.Eq(t, "", cfg.DefaultAgent())
+		test.MapEmpty(t, cfg.CustomAgents())
+	})
 }
 
 func TestConfig_LaunchDarkly(T *testing.T) {
