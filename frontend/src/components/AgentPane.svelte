@@ -93,15 +93,14 @@
   // running that means its terminal. Without one it means the Start button, so the tour's keys still work.
   $effect(() => {
     if (session.agentFocus > 0 && session.agentShown) {
-      const toTerminal = session.agentSession !== null;
-      requestAnimationFrame(() => {
-        refit();
-        if (toTerminal) {
-          terminal?.focus();
-        } else {
-          startButton?.focus();
-        }
-      });
+      // Effects run once the pane is on screen, so the focus can move now. Waiting a frame would leave the
+      // reader's next keys with the tour.
+      if (session.agentSession !== null) {
+        terminal?.focus();
+      } else {
+        startButton?.focus();
+      }
+      requestAnimationFrame(refit);
     }
   });
 
@@ -120,6 +119,12 @@
     refit();
     terminal?.focus();
     await session.startAgent(terminal?.cols ?? 80, terminal?.rows ?? 24);
+  }
+
+  function ask(): void {
+    // At once, not on the next frame: the reader's next key is the rest of the question.
+    terminal?.focus();
+    session.askAboutStep();
   }
 
   function drag(event: PointerEvent): void {
@@ -188,9 +193,7 @@
     {/if}
     <span class="spacer"></span>
     {#if running}
-      <button onclick={() => session.askAboutStep()} title="Start a question about the step on screen">
-        Ask about this step
-      </button>
+      <button onclick={ask} title="Start a question about the step on screen"> Ask about this step </button>
     {/if}
     <button
       onclick={() => session.copyContext()}

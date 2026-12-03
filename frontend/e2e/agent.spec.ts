@@ -83,8 +83,11 @@ test.describe('asking an agent', () => {
     await expect(screen(page)).toContainText('Claude Code is ready.');
 
     await pane(page).getByRole('button', { name: 'Ask about this step' }).click();
-    await expect(screen(page)).toContainText('About step 2 of 6:');
-    expect(await page.evaluate(() => window.agentTyped)).toEqual(['About step 2 of 6: ']);
+    // The reader goes straight on typing, and every key of it is the agent's: o opens nothing.
+    await page.keyboard.type('so?');
+    await expect(screen(page)).toContainText('About step 2 of 6: so?');
+    expect(await page.evaluate(() => window.agentTyped)).toEqual(['About step 2 of 6: ', 's', 'o', '?']);
+    expect(await page.evaluate(() => window.openedInEditor)).toEqual([]);
   });
 
   test('an agent from the config is marked as not restricted', async ({ page }) => {
