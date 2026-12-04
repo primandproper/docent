@@ -1,5 +1,6 @@
 // The frontend's view of Go. Everything else imports from here; the calls
 // themselves live in ./backend, which browser tests swap for a recorded one.
+import { messageOf } from '@primandproper/errors';
 import type {
   AgentSession,
   FileView,
@@ -177,10 +178,11 @@ export function isExternalURL(url: string): boolean {
 
 export const api: Api = backend;
 
-/** Turns whatever a rejected binding call threw into a sentence. */
+/**
+ * Turns whatever a rejected binding call threw into a sentence. Wails rejects
+ * with a `RuntimeError`, an `Error` whose message is the Go error's, so there
+ * is nothing of its own to unwrap first.
+ */
 export function errorMessage(err: unknown): string {
-  if (err instanceof Error) {
-    return err.message;
-  }
-  return typeof err === 'string' ? err : JSON.stringify(err);
+  return messageOf(err);
 }

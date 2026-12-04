@@ -144,6 +144,8 @@ make test_e2e ARGS=--ui # browser tests only
 - Prefer a primitives-go package to a copy of one: the HTTP client, cache, clock, logger, credential store and
   build version all come from it. The version and commit are stamped into its `version` package by
   `scripts/package.sh`.
+- In the frontend a caught value becomes a message through `messageOf` from `@primandproper/errors`, not by hand.
+  A rejected binding call goes through `errorMessage` in `api.ts`, which is where any unwrapping would live.
 - Go tests: `shoenig/test`, subtests always, `T`/`t` naming, parallel everywhere. In-memory fakes:
   `gitsrc.Memory`, `tour.MemoryStore`.
 - `internal/tour/testdata/corpus` is real-world tours, byte for byte, with `manifest.json` recording their source

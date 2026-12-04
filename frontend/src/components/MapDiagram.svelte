@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { messageOf } from '@primandproper/errors';
   import { flowchartElements, onSchemeChange, renderDiagram } from '../lib/diagram';
   import type { Rendered } from '../lib/diagram';
   import { between, fit, formatViewBox, parseViewBox, unionAll, zoomTo } from '../lib/zoom';
@@ -59,7 +60,7 @@
         })
         .catch((err: unknown) => {
           if (!stale) {
-            failed = err instanceof Error ? err.message : String(err);
+            failed = messageOf(err);
           }
         });
     }

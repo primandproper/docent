@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { messageOf } from '@primandproper/errors';
   import { layoutGraph, pointAt, toPath } from '../../lib/layout';
   import type { Layout } from '../../lib/layout';
   import type { Node } from '../../lib/visuals';
@@ -38,7 +39,7 @@
       })
       .catch((err: unknown) => {
         if (!stale) {
-          failed = err instanceof Error ? err.message : String(err);
+          failed = messageOf(err);
         }
       });
     return () => {
