@@ -830,7 +830,7 @@ func (s *Service) OpenInEditor(ctx context.Context, path string, index, extra in
 		return nil, observability.PrepareAndLogError(ErrNotAFile, logger, span, "opening in editor")
 	}
 
-	abs, _, err := gitsrc.Confine(step.Root, step.Path)
+	abs, err := gitsrc.Confine(step.Root, step.Path)
 	if err != nil {
 		return nil, observability.PrepareAndLogError(err, logger, span, "locating file")
 	}
