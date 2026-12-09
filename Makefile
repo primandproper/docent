@@ -96,6 +96,12 @@ icons:
 skill:
 	go run ./cmd/tools/skill skill
 
+# screenshots retakes the README's pictures in docs/screenshots, from the
+# browser tests' fixture. Commit the output.
+.PHONY: screenshots
+screenshots: $(FRONTEND_DIR)/node_modules
+	$(SCRIPTS_DIR)/screenshots.sh $(ARGS)
+
 ## TESTING
 
 .PHONY: test_golang

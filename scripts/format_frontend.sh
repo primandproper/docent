@@ -12,4 +12,4 @@ if [ "${1:-}" = "--check" ]; then
   MODE="--check"
 fi
 
-pnpm exec prettier "${MODE}" --log-level warn 'src/**/*.{ts,svelte,css}' 'e2e/*.ts' '*.{json,js,ts,html}'
+pnpm exec prettier "${MODE}" --log-level warn 'src/**/*.{ts,svelte,css}' 'e2e/*.ts' 'screenshots/*.ts' '*.{json,js,ts,html}'

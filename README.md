@@ -14,6 +14,8 @@ moved on since the tour was written.
 Tours are [CodeTour](https://github.com/microsoft/codetour)-compatible `.tour` files. Docent reads them unchanged and
 adds optional extension fields on top. The full design is in [docs/design.md](docs/design.md).
 
+![A tour open in Docent: the steps on the left, the code of the current step in the middle, and the system map above the step's narrative on the right](docs/screenshots/tour.png)
+
 ## Install
 
 With [Homebrew](https://brew.sh), on macOS 12 or later (Apple silicon or Intel):
@@ -75,6 +77,19 @@ has the same guide as an agent skill, and an `AGENTS.md` snippet.
   [Feature flags](#feature-flags).
 - **Is safe to point at a stranger's tour.** Tours can't run code, reads are confined to each repo, and the only
   things Docent ever does to a repo are a `git fetch` or `git clone` you confirm.
+
+| | |
+| --- | --- |
+| ![A step whose code was edited after the tour was written, with the original beside the current](docs/screenshots/drift.png) | ![A step of a plan, showing the lines its change adds and removes](docs/screenshots/plan.png) |
+| **Drift.** The code a step was written against, beside the code now. | **A plan.** The code as a change would leave it. |
+| ![A flag card listing a LaunchDarkly flag's rules in the order they are evaluated](docs/screenshots/flag.png) | ![A sequence diagram part way through its messages](docs/screenshots/visual.png) |
+| **A feature flag.** What it serves, rule by rule. | **An animated visual.** A sequence, part way through. |
+
+Docent follows the system's appearance. The same tour in dark mode, on a step whose code has moved:
+
+![The tour in dark mode, on a step whose anchor moved two lines since the tour was written](docs/screenshots/tour-dark.png)
+
+The screenshots are of the browser tests' fixture; `make screenshots` retakes them.
 
 ## Commands
 

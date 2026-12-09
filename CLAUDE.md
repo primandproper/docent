@@ -66,6 +66,8 @@ product design and the source of truth for what gets built; milestones M0 to M6 
 - `scripts/release.sh` (`make release VERSION=vX.Y.Z`): the release, run from a Mac. It chains `package.sh`,
   `sign.sh`, `notarize.sh` and `cask.sh`. There is deliberately no release workflow: signing in CI means shipping
   the certificate to GitHub as a secret, and signing locally uses the keychain.
+- `frontend/screenshots/`: a Playwright spec that takes the README's screenshots into `docs/screenshots` from the
+  browser tests' fixture (`make screenshots`, `playwright.screenshots.config.ts`). It isn't part of `make test`.
 - `packaging/icon/`: the icon's SVG sources. `make icons` regenerates `build/appicon.png` and `icons.icns` from
   them. `Assets.car` is compiled on every build and isn't checked in.
 - `frontend/`: Svelte 5 + TypeScript + Vite. `src/lib/api.ts` is the only door to Go; `src/lib/session.svelte.ts`
