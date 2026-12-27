@@ -12,8 +12,8 @@ import (
 
 	"github.com/primandproper/docent/internal/tour"
 
-	"github.com/primandproper/primitives-go/v2/observability/logging"
-	"github.com/primandproper/primitives-go/v2/observability/tracing"
+	"github.com/primandproper/primitives-go/v3/observability/logging"
+	"github.com/primandproper/primitives-go/v3/observability/tracing"
 )
 
 const o11yName = "repo_resolver"

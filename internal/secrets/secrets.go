@@ -12,10 +12,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/primandproper/primitives-go/v2/observability/logging"
-	"github.com/primandproper/primitives-go/v2/observability/tracing"
-	psecrets "github.com/primandproper/primitives-go/v2/secrets"
-	"github.com/primandproper/primitives-go/v2/secrets/keyring"
+	"github.com/primandproper/primitives-go/v3/observability/logging"
+	"github.com/primandproper/primitives-go/v3/observability/tracing"
+	psecrets "github.com/primandproper/primitives-go/v3/secrets"
+	"github.com/primandproper/primitives-go/v3/secrets/keyring"
 )
 
 const (

@@ -10,7 +10,7 @@ import (
 	"github.com/primandproper/docent/internal/agent"
 	"github.com/primandproper/docent/internal/briefing"
 
-	"github.com/primandproper/primitives-go/v2/observability"
+	"github.com/primandproper/primitives-go/v3/observability"
 )
 
 // AgentOutputEvent carries what a running agent prints to the frontend, as an
