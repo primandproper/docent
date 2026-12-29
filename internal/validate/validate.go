@@ -20,9 +20,9 @@ import (
 	"github.com/primandproper/docent/internal/visual"
 	"github.com/primandproper/docent/internal/walk"
 
-	"github.com/primandproper/primitives-go/v2/observability"
-	"github.com/primandproper/primitives-go/v2/observability/logging"
-	"github.com/primandproper/primitives-go/v2/observability/tracing"
+	"github.com/primandproper/primitives-go/v3/observability"
+	"github.com/primandproper/primitives-go/v3/observability/logging"
+	"github.com/primandproper/primitives-go/v3/observability/tracing"
 )
 
 const o11yName = "validator"

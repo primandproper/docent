@@ -13,7 +13,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${ROOT}/bin/release"
 APP="${OUT}/Docent.app"
 # Where the version and commit are stamped: primitives-go's version package.
-STAMP="github.com/primandproper/primitives-go/v2/version"
+STAMP="github.com/primandproper/primitives-go/v3/version"
 # The oldest macOS the app supports. Keep in step with LSMinimumSystemVersion in build/darwin/Info.plist.
 MIN_MACOS="12.0"
 

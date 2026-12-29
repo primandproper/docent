@@ -13,8 +13,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/primandproper/primitives-go/v2/observability/logging"
-	pslog "github.com/primandproper/primitives-go/v2/observability/logging/slog"
+	"github.com/primandproper/primitives-go/v3/observability/logging"
+	pslog "github.com/primandproper/primitives-go/v3/observability/logging/slog"
 )
 
 const (

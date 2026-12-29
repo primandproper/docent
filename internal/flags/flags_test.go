@@ -14,7 +14,7 @@ import (
 	"github.com/primandproper/docent/internal/flags"
 	"github.com/primandproper/docent/internal/flags/flagstest"
 
-	clockmock "github.com/primandproper/primitives-go/v2/clock/mock"
+	clockmock "github.com/primandproper/primitives-go/v3/clock/mock"
 
 	"github.com/shoenig/test"
 	"github.com/shoenig/test/must"

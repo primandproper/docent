@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"github.com/primandproper/primitives-go/v2/version"
+	"github.com/primandproper/primitives-go/v3/version"
 )
 
 // devVersion is what a build that wasn't stamped calls itself.

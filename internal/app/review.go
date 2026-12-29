@@ -15,7 +15,7 @@ import (
 	"github.com/primandproper/docent/internal/tour"
 	"github.com/primandproper/docent/internal/walk"
 
-	"github.com/primandproper/primitives-go/v2/observability"
+	"github.com/primandproper/primitives-go/v3/observability"
 )
 
 // maxNameLength is the longest reviewer's name a review is signed with.

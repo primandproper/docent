@@ -13,7 +13,7 @@ import (
 	"github.com/primandproper/docent/internal/library"
 	"github.com/primandproper/docent/internal/tour"
 
-	"github.com/primandproper/primitives-go/v2/observability"
+	"github.com/primandproper/primitives-go/v3/observability"
 )
 
 var (

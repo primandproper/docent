@@ -3,7 +3,7 @@ package cli
 import (
 	"testing"
 
-	"github.com/primandproper/primitives-go/v2/version"
+	"github.com/primandproper/primitives-go/v3/version"
 
 	"github.com/shoenig/test"
 )
