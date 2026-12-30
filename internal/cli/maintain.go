@@ -177,7 +177,7 @@ func (a *application) format(ctx context.Context, args []string, check bool) err
 }
 
 func (a *application) newStampCommand() *cobra.Command {
-	var hashes, force bool
+	var hashes, force, workingTree bool
 
 	cmd := &cobra.Command{
 		Use:   "stamp <tour>",
@@ -185,15 +185,24 @@ func (a *application) newStampCommand() *cobra.Command {
 		Long: "Stamp moves each repo's `stamp` to the commit its `ref` resolves to now, which\n" +
 			"says: the tour is right as of here. Docent measures drift from the stamp.\n\n" +
 			"It refuses while any anchor has drifted, because stamping would hide that.\n" +
-			"Fix the anchors first (`docent stale` shows them).",
+			"Fix the anchors first (`docent stale` shows them).\n\n" +
+			"With --working-tree it leaves the stamps alone and records each anchor's line\n" +
+			"and contentHash from the files on disk instead. Use it to update a tour in the\n" +
+			"same change as the code it describes, after reading the steps that changed.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if workingTree {
+				return a.refresh(cmd.Context(), args[0])
+			}
+
 			return a.stamp(cmd.Context(), args[0], hashes, force, nil)
 		},
 	}
 
 	cmd.Flags().BoolVar(&hashes, "hashes", false, "also record each anchor's contentHash at the new stamp")
 	cmd.Flags().BoolVar(&force, "force", false, "stamp even though anchors have drifted")
+	cmd.Flags().BoolVar(&workingTree, "working-tree", false, "record lines and hashes from files as they are on disk, and move no stamp")
+	cmd.MarkFlagsMutuallyExclusive("working-tree", "force")
 
 	return cmd
 }
@@ -254,6 +263,65 @@ func (a *application) stamp(ctx context.Context, arg string, hashes, force bool,
 
 	if err = tour.Write(t.Path, t.Raw); err != nil {
 		return err
+	}
+
+	_, err = io.WriteString(a.streams.Stdout, out.String())
+
+	return err
+}
+
+// refresh records a tour's anchors as the working tree has them.
+func (a *application) refresh(ctx context.Context, arg string) error {
+	services, t, err := a.loadTour(ctx, arg)
+	if err != nil {
+		return err
+	}
+	defer services.Close()
+
+	services.Walker.SetWorkingTree(true)
+
+	refreshed, err := stamp.RefreshAnchors(ctx, services.Walker, t)
+
+	var drift *stamp.DriftError
+
+	switch {
+	case errors.Is(err, stamp.ErrPlainTour):
+		return fmt.Errorf("%s is a plain CodeTour file: stamps need \"docent\": 1 and `repos`", arg)
+	case errors.As(err, &drift):
+		return fmt.Errorf("%w\nre-anchor or drop those steps first", err)
+	case err != nil:
+		return err
+	}
+
+	if err = tour.Write(t.Path, t.Raw); err != nil {
+		return err
+	}
+
+	var out strings.Builder
+
+	for i := range refreshed {
+		r := &refreshed[i]
+
+		what := "moved"
+		if r.Changed {
+			what = "changed"
+		}
+
+		fmt.Fprintf(&out, "%-8s step %s", what, r.Step)
+
+		if r.Label != "" {
+			fmt.Fprintf(&out, ", anchor %q", r.Label)
+		}
+
+		if r.Moved != 0 {
+			fmt.Fprintf(&out, " (%+d lines)", r.Moved)
+		}
+
+		out.WriteByte('\n')
+	}
+
+	if len(refreshed) == 0 {
+		out.WriteString("nothing moved or changed\n")
 	}
 
 	_, err = io.WriteString(a.streams.Stdout, out.String())

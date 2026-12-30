@@ -62,6 +62,9 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Build the Linux binary
+        run: scripts/package_linux.sh ci
+
       - name: Upload browser test results
         if: failure()
         uses: actions/upload-artifact@v5

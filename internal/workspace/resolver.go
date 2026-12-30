@@ -24,6 +24,8 @@ const (
 	ByUserMapping      How = "user-mapping"
 	ByConvention       How = "convention"
 	ByRemote           How = "remote"
+	// ByHome is a repo found because the tour itself is in it.
+	ByHome How = "home"
 )
 
 type (

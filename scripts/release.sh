@@ -47,6 +47,7 @@ if [ "${DRY_RUN}" != "--dry-run" ]; then
 fi
 
 "${SCRIPTS}/package.sh" "${VERSION}"
+"${SCRIPTS}/package_linux.sh" "${VERSION}"
 "${SCRIPTS}/sign.sh" "${IDENTITY}"
 
 if [ "${DRY_RUN}" = "--dry-run" ]; then
@@ -63,7 +64,7 @@ read -r -p "Publish ${VERSION} to GitHub and Homebrew? [y/N] " answer
 
 git tag "${VERSION}"
 git push origin "${VERSION}"
-gh release create "${VERSION}" "${ZIP}" --generate-notes --verify-tag
+gh release create "${VERSION}" "${ZIP}" "${ROOT}/bin/release/docent-linux-amd64" --generate-notes --verify-tag
 
 WORK="$(mktemp -d)"
 trap 'rm -rf -- "${WORK}"' EXIT

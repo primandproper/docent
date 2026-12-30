@@ -1,9 +1,11 @@
 package tour
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 
 	"github.com/primandproper/docent/internal/orderedjson"
 )
@@ -29,6 +31,50 @@ func SetHash(raw *orderedjson.Value, step int, hash string) {
 	}
 
 	steps.Elems[step].Set("contentHash", orderedjson.String(hash))
+}
+
+// ShiftStep moves a step's `line` and `selection` by a number of lines.
+func ShiftStep(raw *orderedjson.Value, step, by int) {
+	steps := raw.Get("steps")
+	if steps == nil || steps.Kind != orderedjson.KindArray || step >= len(steps.Elems) {
+		return
+	}
+
+	shiftLines(steps.Elems[step], by)
+}
+
+// ShiftAnchor moves one of a step's extra anchors by a number of lines.
+func ShiftAnchor(raw *orderedjson.Value, step, anchor, by int) {
+	steps := raw.Get("steps")
+	if steps == nil || steps.Kind != orderedjson.KindArray || step >= len(steps.Elems) {
+		return
+	}
+
+	anchors := steps.Elems[step].Get("anchors")
+	if anchors == nil || anchors.Kind != orderedjson.KindArray || anchor >= len(anchors.Elems) {
+		return
+	}
+
+	shiftLines(anchors.Elems[anchor], by)
+}
+
+func shiftLines(at *orderedjson.Value, by int) {
+	if by == 0 {
+		return
+	}
+
+	selection := at.Get("selection")
+
+	for _, holder := range []*orderedjson.Value{at, selection.Get("start"), selection.Get("end")} {
+		line := holder.Get("line")
+		if line == nil || line.Kind != orderedjson.KindNumber {
+			continue
+		}
+
+		if n, err := line.Num.Int64(); err == nil {
+			line.Num = json.Number(strconv.FormatInt(n+int64(by), 10))
+		}
+	}
 }
 
 // AppendReview adds an entry to `reviewedBy`.

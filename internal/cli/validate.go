@@ -48,17 +48,18 @@ func (a *application) newValidateCommand() *cobra.Command {
 	return cmd
 }
 
-func (a *application) validate(ctx context.Context, args []string, asJSON, strict, workingTree bool) error {
+// diagnose checks every tour the arguments name.
+func (a *application) diagnose(ctx context.Context, args []string, workingTree bool) (*validateReport, error) {
 	if len(args) == 0 {
 		args = []string{"."}
 	}
 
-	report := validateReport{Diagnostics: []diag.Diagnostic{}}
+	report := &validateReport{Diagnostics: []diag.Diagnostic{}}
 
 	for _, arg := range args {
 		services, paths, err := a.tourPaths(ctx, arg)
 		if err != nil {
-			return err
+			return nil, err
 		}
 
 		report.Tours += len(paths)
@@ -68,7 +69,7 @@ func (a *application) validate(ctx context.Context, args []string, asJSON, stric
 			diags, tourErr := services.Validator.Tour(ctx, path)
 			if tourErr != nil {
 				services.Close()
-				return fmt.Errorf("validating %q: %w", path, tourErr)
+				return nil, fmt.Errorf("validating %q: %w", path, tourErr)
 			}
 
 			report.Diagnostics = append(report.Diagnostics, diags...)
@@ -77,19 +78,35 @@ func (a *application) validate(ctx context.Context, args []string, asJSON, stric
 		services.Close()
 	}
 
-	for i := range report.Diagnostics {
-		if report.Diagnostics[i].Severity == diag.SeverityError {
-			report.Errors++
+	report.count()
+
+	return report, nil
+}
+
+// count tallies the diagnostics by severity.
+func (r *validateReport) count() {
+	r.Errors, r.Warnings = 0, 0
+
+	for i := range r.Diagnostics {
+		if r.Diagnostics[i].Severity == diag.SeverityError {
+			r.Errors++
 		} else {
-			report.Warnings++
+			r.Warnings++
 		}
+	}
+}
+
+func (a *application) validate(ctx context.Context, args []string, asJSON, strict, workingTree bool) error {
+	report, err := a.diagnose(ctx, args, workingTree)
+	if err != nil {
+		return err
 	}
 
 	if asJSON {
-		if err := writeJSON(a.streams.Stdout, report); err != nil {
+		if err = writeJSON(a.streams.Stdout, report); err != nil {
 			return err
 		}
-	} else if err := printReport(a.streams.Stdout, &report); err != nil {
+	} else if err = printReport(a.streams.Stdout, report); err != nil {
 		return fmt.Errorf("writing report: %w", err)
 	}
 

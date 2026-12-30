@@ -90,10 +90,21 @@ func (r *resolver) Resolve(ctx context.Context, req *Request) (*Resolution, erro
 
 	logger := r.logger.WithValues(map[string]any{"root": req.Root, "ref": req.Ref, "file": req.File})
 
+	content, err := r.source.ReadFile(ctx, req.Root, req.Ref, req.File)
+
+	// Code that still matches its recorded hash is what the tour describes,
+	// however old the stamp is: a tour updated in the same change as its code
+	// has a hash newer than its stamp.
+	if err == nil && req.ContentHash != "" {
+		if res := locateHashed(content, req); res.Location.Status != StatusChanged && res.Location.Status != StatusMissing {
+			return res, nil
+		}
+	}
+
 	if req.Drift != nil && r.git != nil && req.Drift.Stamp != req.Drift.Tip {
-		followed, err := r.relocate(ctx, req)
-		if err != nil {
-			return nil, observability.PrepareAndLogError(err, logger, span, "following anchor from its stamp")
+		followed, followErr := r.relocate(ctx, req)
+		if followErr != nil {
+			return nil, observability.PrepareAndLogError(followErr, logger, span, "following anchor from its stamp")
 		}
 
 		if followed != nil {
@@ -101,7 +112,6 @@ func (r *resolver) Resolve(ctx context.Context, req *Request) (*Resolution, erro
 		}
 	}
 
-	content, err := r.source.ReadFile(ctx, req.Root, req.Ref, req.File)
 	if err != nil {
 		loc := Location{Status: StatusMissing}
 
@@ -124,17 +134,35 @@ func (r *resolver) Resolve(ctx context.Context, req *Request) (*Resolution, erro
 		return &Resolution{File: req.File, Location: loc}, nil
 	}
 
+	return locateHashed(content, req), nil
+}
+
+// locateHashed locates an anchor in a file and holds what it finds to the
+// recorded hash, if there is one. Code that only changed lines is moved.
+func locateHashed(content []byte, req *Request) *Resolution {
 	lines := SplitLines(content)
 	res := &Resolution{File: req.File, Content: content, Location: Locate(lines, req.Spec), LineCount: len(lines)}
+	loc := &res.Location
 
-	// A recorded hash catches an edit that left the anchor where it was.
-	if req.ContentHash != "" && (res.Location.Status == StatusOK || res.Location.Status == StatusMoved) && res.Location.Range.StartLine > 0 {
-		if Hash(lines, res.Location.Range) != req.ContentHash {
-			res.Location.Status = StatusChanged
-			res.Location.Problem = diag.CodeContentChanged
-			res.Location.Detail = "this code changed since the step was written"
-		}
+	if req.ContentHash == "" || (loc.Status != StatusOK && loc.Status != StatusMoved) || loc.Range.StartLine < 1 {
+		return res
 	}
 
-	return res, nil
+	if Hash(lines, loc.Range) == req.ContentHash {
+		return res
+	}
+
+	if by, ok := findHash(lines, loc.Range, req.ContentHash); ok {
+		loc.Range = shift(loc.Range, by)
+		loc.Offset += by
+		loc.Status, loc.Problem = StatusMoved, diag.CodeAnchorMoved
+		loc.Detail = fmt.Sprintf("the same code is %+d lines from where the anchor points", loc.Offset)
+
+		return res
+	}
+
+	loc.Status, loc.Problem = StatusChanged, diag.CodeContentChanged
+	loc.Detail = "this code changed since the step was written"
+
+	return res
 }
