@@ -105,7 +105,6 @@ docent validate --strict --json     # check tours against the schema and the cod
 docent check                       # for CI: fail if a change leaves a tour behind
 docent stamp --hashes <tour>        # record the commits a tour is correct against
 docent stamp --working-tree <tour>  # update a tour in the same change as its code
-docent review <tour> --name <you>   # vouch for a tour you have walked
 docent stale --json                 # tours the code has moved away from, with diffs
 docent fmt                          # canonical formatting
 docent guide                        # the authoring guide, written for an agent to follow

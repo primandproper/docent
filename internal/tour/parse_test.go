@@ -22,7 +22,6 @@ const docentTour = `{
   "map": { "file": "cache-invalidation/map.mmd" },
   "tags": ["cache"],
   "generatedBy": { "agent": "claude-code", "at": "2026-11-16T10:00:00Z" },
-  "reviewedBy": [{ "name": "Jeffrey", "at": "2026-11-17T09:00:00Z", "ref": "3f9c2e1" }],
   "futureField": { "kept": true },
   "steps": [
     {
@@ -78,7 +77,6 @@ func TestParse(T *testing.T) {
 		test.Eq(t, "cache-invalidation/map.mmd", parsed.Map.File)
 		test.Eq(t, []string{"cache"}, parsed.Tags)
 		test.Eq(t, "claude-code", parsed.GeneratedBy.Agent)
-		test.Eq(t, "Jeffrey", parsed.ReviewedBy[0].Name)
 
 		must.Len(t, 1, parsed.Steps)
 		step := parsed.Steps[0]

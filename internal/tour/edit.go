@@ -10,8 +10,8 @@ import (
 	"github.com/primandproper/docent/internal/orderedjson"
 )
 
-// The functions here edit a tour's raw document in place. The CLI calls them,
-// and so does the app for the one edit it makes: recording a review.
+// The functions here edit a tour's raw document in place, for the CLI. The app
+// never edits a tour.
 
 // SetStamp records the commit a repo's part of the tour was written against.
 func SetStamp(raw *orderedjson.Value, repo, sha string) {
@@ -75,25 +75,6 @@ func shiftLines(at *orderedjson.Value, by int) {
 			line.Num = json.Number(strconv.FormatInt(n+int64(by), 10))
 		}
 	}
-}
-
-// AppendReview adds an entry to `reviewedBy`.
-func AppendReview(raw *orderedjson.Value, review *Review) {
-	entry := orderedjson.Object(
-		orderedjson.Member{Key: "name", Value: orderedjson.String(review.Name)},
-		orderedjson.Member{Key: "at", Value: orderedjson.String(review.At)},
-	)
-	if review.Ref != "" {
-		entry.Set("ref", orderedjson.String(review.Ref))
-	}
-
-	list := raw.Get("reviewedBy")
-	if list == nil || list.Kind != orderedjson.KindArray {
-		list = &orderedjson.Value{Kind: orderedjson.KindArray}
-		raw.Set("reviewedBy", list)
-	}
-
-	list.Elems = append(list.Elems, entry)
 }
 
 // Write formats a tour's raw document canonically and replaces the file with

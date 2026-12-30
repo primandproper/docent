@@ -90,8 +90,7 @@ Run `docent schema` for the full JSON Schema.
 | `vars` | Variables for link URLs: `{ "default"?, "choices"?, "description"? }`. |
 | `map` | The system map: `{ "file": "<slug>/map.mmd" }` (preferred) or `{ "mermaid": "..." }`. |
 | `tags` | Strings for filtering in the picker. |
-| `generatedBy` | Always set it: `{ "agent", "model"?, "at" }` with an RFC 3339 time. It marks the tour as an unreviewed draft. |
-| `reviewedBy` | Never set it. A person adds it after walking the tour, with **Mark reviewed** in the app or `docent review`. |
+| `generatedBy` | Always set it: `{ "agent", "model"?, "at" }` with an RFC 3339 time. It records that an agent wrote the tour. |
 | `nextTour` | The `title` of a tour to offer after the last step. |
 
 ### Step fields
@@ -386,9 +385,7 @@ a step anchors into. For each listed tour:
 1. Read the diffs. Decide, step by step, whether the narrative is still true.
 2. Fix anchors (`moved`: update `line`), rewrite steps whose code `changed`, and re-anchor or drop steps whose code
    is `missing`. The diagnostic names the commit that removed it, which usually says what replaced it.
-3. If you rewrote any narrative, remove `reviewedBy` and set `generatedBy` again: the tour is a draft until a person
-   walks it. If the code only moved, or changed in a way the narrative already covers, leave both alone.
-4. Validate until clean, then `docent stamp --hashes`.
+3. Validate until clean, then `docent stamp --hashes`.
 
 `docent stamp` refuses while any anchor has drifted. That is deliberate: stamping says "this is right as of now".
 
@@ -397,8 +394,8 @@ a step anchors into. For each listed tour:
 `docent check` holds tours to the files on disk and fails when an anchor's code was edited or is gone. Code that only
 moved to other lines passes. When your own change makes it fail:
 
-1. Read each step it names and decide whether the narrative is still true. Fix what isn't, following step 3 above for
-   `reviewedBy`. Adjust `selection` if the code grew or shrank, and re-anchor or drop a step whose code is gone.
+1. Read each step it names and decide whether the narrative is still true. Fix what isn't. Adjust
+   `selection` if the code grew or shrank, and re-anchor or drop a step whose code is gone.
 2. Run `docent stamp --working-tree <tour>`. It records every anchor's lines and `contentHash` from disk and leaves
    the stamp alone, because the commit your change lands as doesn't exist yet. It lists what it moved and changed.
 3. Run `docent check` again, and commit the tour with the code.

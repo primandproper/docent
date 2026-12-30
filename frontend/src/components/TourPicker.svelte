@@ -160,9 +160,6 @@
                       {#if tour.plan}
                         <span class="badge plan">Plan</span>
                       {/if}
-                      {#if tour.unreviewed}
-                        <span class="badge amber">Unreviewed draft</span>
-                      {/if}
                       <span class="spacer"></span>
                       <span class="health {h.tone}">{h.text}</span>
                     </span>

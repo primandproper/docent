@@ -116,21 +116,4 @@ func TestCheck(T *testing.T) {
 		code, _, _ = run(t, "check", repo.Dir)
 		test.Eq(t, ExitClean, code)
 	})
-
-	T.Run("a refresh leaves a review in place", func(t *testing.T) {
-		t.Parallel()
-
-		repo, tourPath := stampedWorkspace(t)
-
-		code, _, _ := run(t, "review", tourPath, "--name", "Jeffrey")
-		must.Eq(t, ExitClean, code)
-
-		repo.Write(map[string]string{"worker.go": header + workerV1})
-
-		code, _, _ = run(t, "stamp", "--working-tree", tourPath)
-		must.Eq(t, ExitClean, code)
-
-		reviews, _ := readTour(t, tourPath)["reviewedBy"].([]any)
-		test.Len(t, 1, reviews)
-	})
 }

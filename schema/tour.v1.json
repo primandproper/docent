@@ -94,12 +94,6 @@
         "generatedBy": {
           "$ref": "#/$defs/generatedBy"
         },
-        "reviewedBy": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/review"
-          }
-        },
         "kind": {
           "description": "plan: the tour proposes changes that haven't been made, each as a patch under `changes`.",
           "enum": [
@@ -272,7 +266,7 @@
           "minLength": 1
         },
         "stamp": {
-          "description": "The commit the tour was written or last reviewed against.",
+          "description": "The commit the tour was written or last stamped against.",
           "type": "string",
           "pattern": "^[0-9a-f]{7,64}$"
         },
@@ -382,26 +376,6 @@
         "at": {
           "type": "string",
           "format": "date-time"
-        }
-      }
-    },
-    "review": {
-      "type": "object",
-      "required": [
-        "name",
-        "at"
-      ],
-      "properties": {
-        "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "at": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "ref": {
-          "type": "string"
         }
       }
     },

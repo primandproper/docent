@@ -33,8 +33,7 @@ product design and the source of truth for what gets built; milestones M0 to M6 
   order, strictly and in memory. It never runs git and never writes: `walk` gives it a reader for the code underneath.
 - `internal/mermaid`: a tolerant flowchart reader, only to check `mapFocus` ids.
 - `internal/visual`: validates animated visuals and scans Markdown for `docent-*` fences.
-- `internal/stamp`: `Apply` moves a tour's stamps and records a review. `docent stamp`, `docent review` and the
-  app's Mark reviewed button all go through it. `RefreshAnchors` is `docent stamp --working-tree`: lines and hashes
+- `internal/stamp`: `Apply` is `docent stamp`: it moves a tour's stamps. `RefreshAnchors` is `docent stamp --working-tree`: lines and hashes
   from disk, no stamp.
 - `internal/validate`: turns resolved steps into diagnostics.
 - `internal/workspace`: `docent.json` and the user config, and `RepoResolver`, which maps a tour's repos to local
@@ -94,16 +93,12 @@ make test_e2e ARGS=--ui # browser tests only
 - Every exported method of `app.Service` is callable from the webview. Anything the frontend must not be able to
   do (open a folder without a dialog, queue a tour) stays unexported. `AddFolder` takes no path for that reason, and `StartAgent` takes an agent's id, never a command;
   `KeepFolder` and `RemoveFolder` take a root but only act on a folder that is already open.
-- The app never writes config, and makes one edit to a tour: `Service.Review` appends a `reviewedBy` entry and
-  stamps it. Its other writes are a `git fetch` or `git clone`, and `library.json`, its own list of folders. All
-  happen only after the reader confirmed in the UI; a remote from a tour is checked by `cloneable` before git
-  sees it.
+- The app never writes config or edits a tour. Its only writes are a `git fetch` or `git clone`, and `library.json`,
+  its own list of folders. All happen only after the reader confirmed in the UI; a remote from a tour is checked by
+  `cloneable` before git sees it.
 - A tour belongs to one folder, and every call about it goes to that folder's services (`Service.svc(path)`).
   Links between tours prefer the linking tour's folder, in the validator (`Discoverer` tiers) and in the frontend
   (`nearest` in `src/lib/folders.ts`): keep the two agreeing.
-- A review is only accepted once every step was read in this run of the app. The frontend reports a step read after
-  it has stayed on screen (`READ_AFTER_MS`), but `Service` keeps the count and is what refuses: it resets when the
-  tour file changes or the working-tree toggle flips, and it is never saved.
 - The agent pane (`AgentPane.svelte`, `internal/app/agents.go`) is a terminal, not a chat: the agent is the reader's
   own program with its own sign-in, so the app holds no key and the CSP is unchanged. The webview names an agent by id
   and never supplies a command. An agent only starts when the reader presses Start, and one Docent doesn't restrict is

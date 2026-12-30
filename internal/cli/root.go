@@ -180,7 +180,6 @@ func (a *application) newRootCommand() *cobra.Command {
 		a.newNewCommand(),
 		a.newFmtCommand(),
 		a.newStampCommand(),
-		a.newReviewCommand(),
 		a.newStaleCommand(),
 		a.newSchemaCommand(),
 		a.newGuideCommand(),

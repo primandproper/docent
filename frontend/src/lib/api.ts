@@ -5,7 +5,6 @@ import type {
   AgentSession,
   FileView,
   Folder,
-  ReviewState,
   StepView,
   TourSummary,
   TourView,
@@ -23,7 +22,6 @@ export type {
   AnchorView,
   FileView,
   Folder,
-  ReviewState,
   StepSummary,
   StepView,
   TourSummary,
@@ -99,13 +97,6 @@ export interface Api {
   fetch(path: string, repo: string): Promise<void>;
   /** Clones one of the open tour's missing repos. Call only once the reader has agreed. */
   clone(path: string, repo: string): Promise<void>;
-  /** Records that a step has been in front of the reader; returns what a review still waits on. */
-  markRead(path: string, index: number): Promise<ReviewState>;
-  /**
-   * Signs the open tour as reviewed, which edits the tour file. Call only once the reader has
-   * agreed. Go refuses unless every step was read first.
-   */
-  review(path: string, name: string): Promise<void>;
   /**
    * A feature flag's live status, for a flag card. `flag` and `project` are the card's own; where the answer comes
    * from is the reader's configuration. `fresh` asks again even if an answer is remembered.

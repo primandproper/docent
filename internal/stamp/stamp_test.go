@@ -54,21 +54,17 @@ func TestApply(T *testing.T) {
 		must.True(t, errors.As(err, &drift))
 		must.Len(t, 1, drift.Anchors)
 		test.StrContains(t, drift.Anchors[0], "gone")
-		test.Nil(t, drifted.Raw.Get("reviewedBy"))
 	})
 
-	T.Run("records a review on a tour whose anchors resolve", func(t *testing.T) {
+	T.Run("records hashes on a tour whose anchors resolve", func(t *testing.T) {
 		t.Parallel()
 
 		clean := parse(t, `{"docent": 1, "title": "Clean", "steps": [{"id": "a", "description": "d", "file": "a.go", "line": 3}]}`)
 
-		result, err := Apply(t.Context(), walker, clean, &Options{Hashes: true, Review: &tour.Review{Name: "Ada", At: "2026-11-16T10:00:00Z"}})
+		result, err := Apply(t.Context(), walker, clean, &Options{Hashes: true})
 		must.NoError(t, err)
 		test.Len(t, 0, result.Moves)
 
-		reviews := clean.Raw.Get("reviewedBy")
-		must.NotNil(t, reviews)
-		must.Len(t, 1, reviews.Elems)
 		test.NotNil(t, clean.Raw.Get("steps").Elems[0].Get("contentHash"))
 	})
 }

@@ -109,14 +109,14 @@ func TestRender(T *testing.T) {
 		test.StrContains(t, out, "> uri: https://example.com/x\n")
 	})
 
-	T.Run("an unreviewed AI draft is called one", func(t *testing.T) {
+	T.Run("an AI draft is called one", func(t *testing.T) {
 		t.Parallel()
 
 		tr := &tour.Tour{Path: "/r/.tours/t.tour", Root: "/r", Format: 1, GeneratedBy: &tour.GeneratedBy{Agent: "x"}}
 
-		test.StrContains(t, render(t, tr, gitsrc.Memory{}, nil), "drafted by an AI agent and nobody has reviewed it")
+		test.StrContains(t, render(t, tr, gitsrc.Memory{}, nil), "drafted by an AI agent, so it may be wrong")
 
-		tr.ReviewedBy = []tour.Review{{Name: "Ada"}}
+		tr.GeneratedBy = nil
 
 		test.StrNotContains(t, render(t, tr, gitsrc.Memory{}, nil), "drafted by an AI agent")
 	})

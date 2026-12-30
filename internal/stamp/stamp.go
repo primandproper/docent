@@ -1,6 +1,5 @@
-// Package stamp records the commits a tour is correct against, and who vouched
-// for it. `docent stamp`, `docent review` and the app's Mark reviewed button
-// all go through Apply, so they can't disagree about what a stamp means.
+// Package stamp records what code a tour is correct against: the commits, with
+// Apply, or each anchor's own lines and hash, with RefreshAnchors.
 package stamp
 
 import (
@@ -22,9 +21,6 @@ type (
 	// Options say what Apply records besides the stamps.
 	Options struct {
 		_ struct{}
-		// Review, when set, is appended to `reviewedBy`. Apply fills in its Ref
-		// when the tour has exactly one repo.
-		Review *tour.Review
 		// Hashes also records each anchor's contentHash at the new stamp.
 		Hashes bool
 		// Force stamps even though anchors have drifted.
@@ -194,14 +190,6 @@ func Apply(ctx context.Context, walker walk.Walker, t *tour.Tour, opts *Options)
 		for j := range steps[i].Extras {
 			tour.SetAnchorHash(t.Raw, i, j, hashOf(steps[i].Extras[j].Code, opts.Hashes))
 		}
-	}
-
-	if opts.Review != nil {
-		if len(result.Moves) == 1 {
-			opts.Review.Ref = result.Moves[0].To
-		}
-
-		tour.AppendReview(t.Raw, opts.Review)
 	}
 
 	return result, nil

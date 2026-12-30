@@ -147,50 +147,6 @@ func TestStamp(T *testing.T) {
 	})
 }
 
-func TestReview(T *testing.T) {
-	T.Parallel()
-
-	T.Run("appends a review, stamps and hashes", func(t *testing.T) {
-		t.Parallel()
-
-		repo, tourPath := stampedWorkspace(t)
-		head := repo.Git("rev-parse", "HEAD")
-
-		code, stdout, stderr := run(t, "review", tourPath, "--name", "Jeffrey")
-		must.Eq(t, ExitClean, code, must.Sprint(stderr))
-		test.StrContains(t, stdout, "reviewed by Jeffrey\n")
-
-		doc := readTour(t, tourPath)
-		reviews, _ := doc["reviewedBy"].([]any)
-		must.Len(t, 1, reviews)
-
-		review, _ := reviews[0].(map[string]any)
-		test.Eq[any](t, "Jeffrey", review["name"])
-		test.Eq[any](t, head, review["ref"])
-		test.NotEq[any](t, "", review["at"])
-		test.Eq(t, head, stampOf(t, tourPath))
-
-		// The agent's provenance stays: a reviewed draft is still a draft someone wrote.
-		test.NotNil(t, doc["generatedBy"])
-
-		code, _, _ = run(t, "review", tourPath, "--name", "Sam")
-		must.Eq(t, ExitClean, code)
-
-		reviews, _ = readTour(t, tourPath)["reviewedBy"].([]any)
-		test.Len(t, 2, reviews)
-	})
-
-	T.Run("needs a name", func(t *testing.T) {
-		t.Parallel()
-
-		_, tourPath := stampedWorkspace(t)
-
-		code, _, stderr := run(t, "review", tourPath)
-		test.Eq(t, ExitErrors, code)
-		test.StrContains(t, stderr, "--name is required")
-	})
-}
-
 func TestFmt(T *testing.T) {
 	T.Parallel()
 

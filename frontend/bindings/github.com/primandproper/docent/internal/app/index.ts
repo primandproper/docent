@@ -12,7 +12,6 @@ export type {
     FileView,
     Folder,
     LaunchRequest,
-    ReviewState,
     StepSummary,
     StepView,
     TourSummary,
