@@ -62,7 +62,8 @@ ZIP="${ROOT}/bin/release/Docent-${VERSION}.zip"
 read -r -p "Publish ${VERSION} to GitHub and Homebrew? [y/N] " answer
 [[ "${answer}" =~ ^[Yy]$ ]] || fail "stopped before publishing; the notarized zip is at ${ZIP}"
 
-git tag "${VERSION}"
+# With tag.gpgsign set, a tag without a message opens an editor.
+git tag --message "${VERSION}" "${VERSION}"
 git push origin "${VERSION}"
 gh release create "${VERSION}" "${ZIP}" "${ROOT}/bin/release/docent-linux-amd64" --generate-notes --verify-tag
 
