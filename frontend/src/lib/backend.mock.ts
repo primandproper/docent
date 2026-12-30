@@ -11,7 +11,6 @@ import type {
   MapMessage,
   FileView,
   Folder,
-  ReviewState,
   StepView,
   TourSummary,
   TourView,
@@ -30,8 +29,6 @@ interface Fixture {
   files: Record<string, Record<string, FileView>>;
   /** What Go made of each docent-links fence, by tour path and then fence body. */
   linkFences: Record<string, Record<string, Card[]>>;
-  /** What, other than unread steps, stops each tour being reviewed, by tour path. '' when nothing does. */
-  reviewProblems: Record<string, string>;
   /** Each flag card's status, by tour path (or "path|name=value" for a picked variable) and then "flag|project". */
   flags: Record<string, Record<string, FlagStatus>>;
 }
@@ -60,8 +57,6 @@ declare global {
     docentFolders?: string[];
     /** The map window, once it has been popped out. */
     docentMapWindow?: Window | null;
-    /** Reviews the app signed, as "name: path". */
-    reviewed: string[];
   }
 }
 
@@ -73,7 +68,6 @@ window.agentRunning = () => agentRunning !== '';
 window.copied = [];
 window.gitActions = [];
 window.flagsAsked = [];
-window.reviewed = [];
 
 const listeners = new Set<() => void>();
 
@@ -135,25 +129,6 @@ async function openFolders(): Promise<Folder[]> {
   });
 }
 
-/** Which steps of each tour have been read, as Go would keep it. */
-const read = new Map<string, boolean[]>();
-
-/** The reviewer's name Go would have found in git's config. */
-const READER = 'Ada Reader';
-
-async function reviewState(path: string, view: TourView): Promise<ReviewState> {
-  const steps = view.tour?.steps?.length ?? 0;
-  let seen = read.get(path);
-  if (!seen || seen.length !== steps) {
-    seen = new Array<boolean>(steps).fill(false);
-    read.set(path, seen);
-  }
-  const available = view.review.available;
-  const problem = (await fixture()).reviewProblems[path] ?? '';
-  const blocker = problem || (seen.every(Boolean) ? '' : 'Read every step first.');
-  return { available, name: available ? READER : '', read: [...seen], blocker, ready: available && blocker === '' };
-}
-
 // The map window is a second page here, and the two talk over
 // BroadcastChannels, as they do over Wails events in the app.
 const IS_MAP_WINDOW = location.hash === '#map';
@@ -197,36 +172,7 @@ export const backend: Api = {
     if (!found || !summary || !(await roots()).includes(summary.folder)) {
       throw new Error(`${path}: not a tour in a folder that is open`);
     }
-    return { ...found.view, review: await reviewState(path, found.view) };
-  },
-  markRead: async (path, index) => {
-    const found = await current(path);
-    if (!found) {
-      throw new Error(`${path} is not open`);
-    }
-    await reviewState(path, found.view);
-    read.get(path)![index] = true;
-    return reviewState(path, found.view);
-  },
-  review: async (path, name) => {
-    const found = await current(path);
-    if (!found?.view.tour || !(await reviewState(path, found.view)).ready) {
-      throw new Error("this tour hasn't been read through yet");
-    }
-    window.reviewed.push(`${name}: ${path}`);
-    // Stand in for what Go writes: the review, and a read that starts over.
-    const f = await fixture();
-    const reviews = [...(found.view.tour.reviewedBy ?? []), { name, at: '2026-11-16T12:00:00Z', ref: '' }];
-    for (const view of [
-      f.views[path],
-      ...Object.entries(f.picked).map(([key, value]) => (key.startsWith(`${path}|`) ? value.view : undefined)),
-    ]) {
-      if (view?.tour) {
-        view.tour.reviewedBy = reviews;
-      }
-    }
-    read.delete(path);
-    window.docentChanged();
+    return { ...found.view };
   },
   step: async (path, index) => {
     const step = (await current(path))?.steps[index];

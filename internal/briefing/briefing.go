@@ -190,8 +190,8 @@ func (o *writer) tour(ctx context.Context, w walk.Walker, t *tour.Tour, only int
 		o.linef("- Steps: %d. Only step %d is below.", len(t.Steps), only+1)
 	}
 
-	if len(t.ReviewedBy) == 0 && t.GeneratedBy != nil {
-		o.linef("- It was drafted by an AI agent and nobody has reviewed it, so it may be wrong.")
+	if t.GeneratedBy != nil {
+		o.linef("- It was drafted by an AI agent, so it may be wrong.")
 	}
 
 	for i := range t.Repos {

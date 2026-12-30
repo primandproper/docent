@@ -291,7 +291,6 @@ func (s *Service) RemoveFolder(ctx context.Context, root string) ([]Folder, erro
 
 	for _, path := range removed.known {
 		delete(s.open, path)
-		delete(s.progress, path)
 	}
 
 	bare := s.bare

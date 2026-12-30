@@ -43,9 +43,6 @@ type (
 		// LinkFences holds what the service made of each docent-links fence,
 		// keyed by tour path and then by the fence's body.
 		LinkFences map[string]map[string][]links.Card `json:"linkFences"`
-		// ReviewProblems holds what stops each tour being reviewed once every
-		// step has been read, by tour path: "" when nothing does.
-		ReviewProblems map[string]string `json:"reviewProblems"`
 		// Flags holds each flag card's status, keyed by tour path (or
 		// "path|name=value" for a picked variable) and then "flag|project".
 		Flags   map[string]map[string]flags.Status `json:"flags"`
@@ -86,16 +83,15 @@ func run(ctx context.Context, testdata, output string) error {
 	}
 
 	out := fixture{
-		Folders:        []app.Folder{},
-		Tours:          []app.TourSummary{},
-		Views:          map[string]*app.TourView{},
-		Steps:          map[string][]*app.StepView{},
-		Picked:         map[string]picked{},
-		LinkFences:     map[string]map[string][]links.Card{},
-		Flags:          map[string]map[string]flags.Status{},
-		ReviewProblems: map[string]string{},
-		Listings:       map[string]map[string][]gitsrc.Entry{},
-		Files:          map[string]map[string]*app.FileView{},
+		Folders:    []app.Folder{},
+		Tours:      []app.TourSummary{},
+		Views:      map[string]*app.TourView{},
+		Steps:      map[string][]*app.StepView{},
+		Picked:     map[string]picked{},
+		LinkFences: map[string]map[string][]links.Card{},
+		Flags:      map[string]map[string]flags.Status{},
+		Listings:   map[string]map[string][]gitsrc.Entry{},
+		Files:      map[string]map[string]*app.FileView{},
 	}
 
 	// Each folder is recorded by a service of its own that knows the other
@@ -183,18 +179,6 @@ func recordFolder(ctx context.Context, root, beside string, out *fixture) error 
 
 		out.Views[path], out.Steps[path] = view, steps
 
-		// The name on offer is this machine's git user, which isn't the
-		// fixture's business. The recorded backend supplies its own.
-		view.Review.Name = ""
-
-		for index := range steps {
-			state, readErr := service.MarkRead(ctx, path, index)
-			if readErr != nil {
-				return fmt.Errorf("marking step %d of %q read: %w", index, path, readErr)
-			}
-
-			out.ReviewProblems[path] = state.Blocker
-		}
 		out.LinkFences[path] = map[string][]links.Card{}
 		out.Listings[path] = map[string][]gitsrc.Entry{}
 		out.Files[path] = map[string]*app.FileView{}

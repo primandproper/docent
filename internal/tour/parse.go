@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	tourExtensionFields = []string{"repos", "vars", "map", "tags", "generatedBy", "reviewedBy", "changes"}
+	tourExtensionFields = []string{"repos", "vars", "map", "tags", "generatedBy", "changes"}
 	stepExtensionFields = []string{"id", "repo", "body", "anchors", "mapFocus", "links", "visual", "layout", "transition", "ref", "contentHash", "change", "side"}
 )
 
@@ -169,10 +169,6 @@ func decodeTourExtensions(t *Tour, doc *orderedjson.Value) {
 
 	if g := doc.Get("generatedBy"); g != nil && g.Kind == orderedjson.KindObject {
 		t.GeneratedBy = &GeneratedBy{Agent: str(g, "agent"), Model: str(g, "model"), At: str(g, "at")}
-	}
-
-	for _, r := range elems(doc, "reviewedBy") {
-		t.ReviewedBy = append(t.ReviewedBy, Review{Name: str(r, "name"), At: str(r, "at"), Ref: str(r, "ref")})
 	}
 }
 

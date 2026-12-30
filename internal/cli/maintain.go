@@ -195,7 +195,7 @@ func (a *application) newStampCommand() *cobra.Command {
 				return a.refresh(cmd.Context(), args[0])
 			}
 
-			return a.stamp(cmd.Context(), args[0], hashes, force, nil)
+			return a.stamp(cmd.Context(), args[0], hashes, force)
 		},
 	}
 
@@ -207,37 +207,16 @@ func (a *application) newStampCommand() *cobra.Command {
 	return cmd
 }
 
-func (a *application) newReviewCommand() *cobra.Command {
-	var name string
-
-	cmd := &cobra.Command{
-		Use:   "review <tour> --name <name>",
-		Short: "Vouch for a tour you have walked: adds a reviewedBy entry and stamps it.",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if strings.TrimSpace(name) == "" {
-				return errors.New("--name is required: who is vouching for this tour?")
-			}
-
-			return a.stamp(cmd.Context(), args[0], true, false, &tour.Review{Name: strings.TrimSpace(name), At: time.Now().UTC().Format(time.RFC3339)})
-		},
-	}
-
-	cmd.Flags().StringVar(&name, "name", "", "the reviewer's name")
-
-	return cmd
-}
-
 // stamp moves a tour's stamps to its refs' current commits, optionally
-// recording anchor hashes and a review.
-func (a *application) stamp(ctx context.Context, arg string, hashes, force bool, review *tour.Review) error {
+// recording anchor hashes.
+func (a *application) stamp(ctx context.Context, arg string, hashes, force bool) error {
 	services, t, err := a.loadTour(ctx, arg)
 	if err != nil {
 		return err
 	}
 	defer services.Close()
 
-	result, err := stamp.Apply(ctx, services.Walker, t, &stamp.Options{Hashes: hashes, Force: force, Review: review})
+	result, err := stamp.Apply(ctx, services.Walker, t, &stamp.Options{Hashes: hashes, Force: force})
 
 	var drift *stamp.DriftError
 
@@ -255,10 +234,6 @@ func (a *application) stamp(ctx context.Context, arg string, hashes, force bool,
 	for i := range result.Moves {
 		move := &result.Moves[i]
 		fmt.Fprintf(&out, "%-12s %s -> %s\n", move.Name, orDash(shortSHA(move.From)), shortSHA(move.To))
-	}
-
-	if review != nil {
-		fmt.Fprintf(&out, "reviewed by %s\n", review.Name)
 	}
 
 	if err = tour.Write(t.Path, t.Raw); err != nil {

@@ -9,7 +9,6 @@ export type {
     Map,
     Position,
     Repo,
-    Review,
     Selection,
     Step,
     Tour,

@@ -133,7 +133,6 @@ func TestService_ListTours(T *testing.T) {
 		}, tours[0])
 
 		test.Eq(t, "Draft", tours[1].Title)
-		test.True(t, tours[1].Unreviewed)
 		test.Eq(t, []string{"cache"}, tours[1].Tags)
 		test.Eq(t, []string{"api"}, tours[1].Repos)
 		// The repo isn't checked out and a body is missing: two errors. One

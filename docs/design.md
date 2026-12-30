@@ -26,7 +26,7 @@ Docent is a native desktop app (macOS only in v1) for walking guided tours of co
 - Author-supplied JavaScript or Svelte inside tours.
 - A hosted web version or a sharing service. Sharing is git.
 - Linux and Windows builds, and forges other than GitHub. Nothing in the design should preclude them later.
-- Editing tours or config. The app never writes config (the one file of its own it keeps is the library, the list of folders the reader added; see Launch and discovery), and the only edit it makes to a tour is recording a review (**Mark reviewed**, below); where any other edit would help, it offers a command to copy. Its other writes are a `git clone` or `git fetch`. Each of these is offered, and happens only once the reader confirms.
+- Editing tours or config. The app never writes config (the one file of its own it keeps is the library, the list of folders the reader added; see Launch and discovery), and never edits a tour; where an edit would help, it offers a command to copy. Its other writes are a `git clone` or `git fetch`. Each of these is offered, and happens only once the reader confirms.
 
 ## Users and use cases
 
@@ -34,7 +34,7 @@ The primary user is an engineer who needs a working mental model of a feature sp
 
 | Use case | Who | Flow |
 | --- | --- | --- |
-| Understand a feature end to end | Engineer + agent | Ask an agent for a tour of a feature across repos A, B and C. The agent writes the `.tour`, loops on `docent validate --json` until it's clean, and the engineer walks it in Docent, fixes wrong steps, marks it reviewed and commits it. |
+| Understand a feature end to end | Engineer + agent | Ask an agent for a tour of a feature across repos A, B and C. The agent writes the `.tour`, loops on `docent validate --json` until it's clean, and the engineer walks it in Docent, fixes wrong steps and commits it. |
 | Onboard a teammate | Teammate | Clone the tours repo and run `docent`. Repos resolve from local checkouts; Docent offers to clone any that are missing, and the teammate can decline. |
 | Incident or RCA walkthrough | On-call engineer | Go from alert to dashboard link to the code that emits the metric to the handler to the downstream call, with the system map showing the path. |
 | PR review tour | Reviewer | A tour pinned to a branch walks the change in narrative order rather than file order. |
@@ -48,7 +48,7 @@ The walk view is the product: a step rail, a read-only code pane, a narrative pa
 
 The highlighted map node and the highlighted code band always describe the same step; moving to the next step moves both.
 
-**Launch and discovery.** `docent [path]` opens a window on the folder `path` (default `.`). The folder you give is where Docent looks: it finds the `.tour` files in `path` and in the folders under it, so `path` can be an org-level tours folder or a repo's `.tours/` directly. Hidden folders, `node_modules` and checkouts nested inside it are skipped. A folder that has `.tours/`, `.vscode/tours/` or `.github/tours/` (the CodeTour locations) is a repo: there Docent searches those locations and the folder's own top level and goes no deeper, so opening a checkout never crawls it. Any `tourPaths` in the workspace config are searched the same way. Opening a repo's `.tours/` behaves as opening the repo does for everything else: `docent.json` is found above it and sibling checkouts beside the repo. The tour picker lists each tour's title, description, the repos it touches, and its health: all anchors resolve, N drifted, or a repo is missing. A tour with `generatedBy` and no `reviewedBy` carries an **Unreviewed draft** badge.
+**Launch and discovery.** `docent [path]` opens a window on the folder `path` (default `.`). The folder you give is where Docent looks: it finds the `.tour` files in `path` and in the folders under it, so `path` can be an org-level tours folder or a repo's `.tours/` directly. Hidden folders, `node_modules` and checkouts nested inside it are skipped. A folder that has `.tours/`, `.vscode/tours/` or `.github/tours/` (the CodeTour locations) is a repo: there Docent searches those locations and the folder's own top level and goes no deeper, so opening a checkout never crawls it. Any `tourPaths` in the workspace config are searched the same way. Opening a repo's `.tours/` behaves as opening the repo does for everything else: `docent.json` is found above it and sibling checkouts beside the repo. The tour picker lists each tour's title, description, the repos it touches, and its health: all anchors resolve, N drifted, or a repo is missing.
 
 **The library: several folders at once.** A company's tours rarely live in one place: repo A has its own, repo B has its own, and an org-wide tours repo explains how the two talk to each other. The picker therefore shows any number of folders, each as a group under its own name.
 
@@ -58,7 +58,7 @@ The highlighted map node and the highlighted code band always describe the same 
 - Each folder keeps a context of its own: its `docent.json`, its variables, its editor rules, and the repos cloned beside it. A tour is always read with the configuration of the folder it was found in, so opening the org-wide tours next to repo A changes nothing about how repo A's tours resolve. A tour two folders can both see belongs to the one listed first.
 - Links between tours (`docent:tour/…`, `nextTour`) reach across folders. A tour in the linking tour's own folder is meant before a namesake in another, so two folders can each have an `overview.tour`.
 - The list is saved in `~/.config/docent/library.json`, a file of its own beside the user config. It is the one file the app writes that isn't a tour: a list of folder paths, each of which the reader picked in a dialog or was already looking at. `config.json` is still never written, because that is where editor commands come from. A saved folder that has since been deleted is listed with a note, so it can be removed.
-- The CLI never reads the library. `docent validate`, `stale`, `stamp` and `review` see one folder, so their answers don't depend on what a machine happens to have saved. A link into a tour that lives in another folder is therefore a warning there (`tour-link-unknown`), not an error; the app, with both folders open, checks it fully.
+- The CLI never reads the library. `docent validate`, `stale` and `stamp` see one folder, so their answers don't depend on what a machine happens to have saved. A link into a tour that lives in another folder is therefore a warning there (`tour-link-unknown`), not an error; the app, with both folders open, checks it fully.
 
 **Walk view**
 
@@ -76,7 +76,7 @@ The highlighted map node and the highlighted code band always describe the same 
 
 - **It is a terminal, not a chat.** The agent is a program of the reader's own, with its own sign-in, making its own requests. Docent draws its terminal and nothing more, so the app holds no key and its CSP is unchanged. Nothing is started, and so nothing is sent, until the reader presses Start.
 - **What the agent is given.** The tour as `docent context` prints it (see CLI): each step's narrative, the code it shows at the commit it reads, and how its anchor resolved. That is what the reader is looking at, which the checkout on disk may not be. It is written to a file only the reader can open, outside any repo, which is deleted when the agent stops.
-- **The agent only reads.** A built-in agent is started with the tools that read files and no others: it can't edit, run a command or fetch a page. Fixing a tour is the natural next thing to want, and it is kept out on purpose: a review is only worth something if the tour under review holds still, and the agent is reading text a stranger may have written. When a discussion finds a problem, the reader asks for a description of the fix and hands it to whoever authors.
+- **The agent only reads.** A built-in agent is started with the tools that read files and no others: it can't edit, run a command or fetch a page. Fixing a tour is the natural next thing to want, and it is kept out on purpose: the agent is reading text a stranger may have written. When a discussion finds a problem, the reader asks for a description of the fix and hands it to whoever authors.
 - **The reader picks the agent, never the tour.** Built-in presets (Claude Code, OpenCode) are offered when they are installed. Each one's command line is fixed in Docent, and a harness is only built in once its read-only mode has been checked against the harness itself. Others are defined in the user config as a command and arguments, with `{{context_file}}` standing for the tour's file. Docent runs those as written and can't restrict them, so the pane marks them **Not restricted by Docent** and a system dialog confirms the first start of each in a run of the app. The webview only ever names an agent: a command never comes from it, from a tour or from `docent.json`.
 - **The step on screen.** **Ask about this step** types "About step 3 of 12: " into the terminal for the reader to finish. Nothing of the tour's own is ever typed for them, and nothing is typed without a click.
 - **One agent at a time**, which ends when the reader stops it, leaves the tour or quits. If the tour changes on disk while it runs, the pane says the agent has the old one.
@@ -137,7 +137,6 @@ A tour is a CodeTour `.tour` JSON file with additive, flat fields; one file per 
 | `map` | `{mermaid}` or `{file}` | The system map. Its node ids, and the ids of edges named with Mermaid's `id@` syntax, are what `mapFocus` refers to. |
 | `tags` | string\[\] | Filtering in the tour picker. |
 | `generatedBy` | `{agent, model?, at}` | Provenance of an AI-drafted tour. |
-| `reviewedBy` | `[{name, at, ref?}]` | Who walked the tour and vouched for it, at which ref. |
 
 **Step-level extensions**
 
@@ -253,7 +252,7 @@ When files are read from the working tree, one rule comes before these: the repo
 **Refs: track by default, pin on purpose**
 
 - A `ref` that names a branch (`main`) is **tracking**. Docent resolves it at the branch tip as of your last fetch, so the tour follows the code as it changes. A commit SHA or tag is **pinned**. Use pinning on purpose, for PR tours or "how it worked in v2" tours.
-- Each repo entry also records a `stamp`: the commit the tour was written or last reviewed against. Agents set it when they write a tour; `docent stamp` and `docent review` refresh it. The stamp is what lets Docent follow anchors forward through later changes (see drift).
+- Each repo entry also records a `stamp`: the commit the tour was written or last stamped against. Agents set it when they write a tour; `docent stamp` refreshes it. The stamp is what lets Docent follow anchors forward through later changes (see drift).
 - Reads go through git at the resolved commit and never touch your checkout. A **working tree** toggle reads uncommitted files instead, which is useful while authoring.
 - Docent fetches only when you agree to, so a tracked branch is as fresh as the last fetch. When that fetch is old, the banner shows its age and offers to fetch now; declining keeps the current refs, with the fetch command available to copy.
 - If a tracked branch no longer exists (deleted after a squash-merge, say), Docent falls back to the repo's default branch and says so. A missing pinned commit shows **Ref missing** and offers to fetch it.
@@ -404,7 +403,7 @@ The bindings layer is the trust boundary. The CLI skips it and calls the same se
 
 ## CLI and agent authoring
 
-Agents author through the CLI and files; people review in the app, where they can ask an agent about what they are reading. The app never writes config (only its own list of folders), and its one edit to a tour is the review a reader signs with **Mark reviewed**, so a tour otherwise changes only through an editor, an agent, or an explicit CLI command.
+Agents author through the CLI and files; people review in the app, where they can ask an agent about what they are reading. The app never writes config (only its own list of folders), and never edits a tour, so a tour changes only through an editor, an agent, or an explicit CLI command.
 
 | Command | Does |
 | --- | --- |
@@ -418,7 +417,6 @@ Agents author through the CLI and files; people review in the app, where they ca
 | `docent check [paths…]` | For CI: hold tours to the files on disk and exit 1 if an anchor's code was edited or is gone, or a tour is broken. Code that only moved passes. |
 | `docent stamp <tour> [--hashes]` | Move each repo's `stamp` to the commit its `ref` resolves to now. `--hashes` also records `contentHash` on each anchor at that commit (see drift). Moving a stamp without `--hashes` clears the old hashes, because a hash describes the code at its stamp. |
 | `docent stamp <tour> --working-tree` | Record each anchor's lines and `contentHash` from the files on disk, and move no stamp. For updating a tour in the same change as its code. |
-| `docent review <tour> --name <n>` | Append a `reviewedBy` entry at the current refs, and refresh stamps and hashes as `docent stamp --hashes` does. |
 | `docent schema` / `docent guide` | Print the JSON Schema or the agent authoring guide. |
 | `docent doctor` | Diagnose config, repos, git, webview and integrations. For a token it says where it was found (environment, credential store) or that it is not set, and never prints it. |
 | `docent integrations [set\|remove] <name>` | List the integrations and whether each has a token; store one in the credential store, read from a prompt or stdin; or remove it. |
@@ -435,10 +433,10 @@ Agents author through the CLI and files; people review in the app, where they ca
 - Add a link card wherever a metric, log or alert is mentioned, using `vars` instead of hard-coded environments.
 - Add a `flag` card wherever the code checks a feature flag, with the flag's key exactly as the code spells it.
 - Use a `docent-*` visual when order or timing matters (async hops, retries, state changes) and Mermaid for structure.
-- Set `generatedBy`; never set `reviewedBy`.
+- Set `generatedBy`.
 - Loop on `docent validate --json` until clean.
 
-**The review loop.** The agent writes the tour and Docent live-reloads it. The person walks it and fixes steps in their editor (or asks the agent), then clicks **Mark reviewed** in the app or runs `docent review`. The button does what the command does, but only becomes available once every step has stayed on screen in one run of the app: passing through a step doesn't count, an edit to the tour starts the read again, and nothing about the read is saved. It asks for the reviewer's name (offering git's `user.name`) and confirmation before it writes. The **Unreviewed draft** badge exists because an AI tour that reads well can still be wrong, and walking it critically is the point of the tool.
+**The review loop.** The agent writes the tour and Docent live-reloads it. The person walks it, fixes steps in their editor (or asks the agent) and commits it. Docent keeps no record of who approved a tour: that someone once read it says little about whether it is still right, code moves faster than people re-read tours, and merging the change that carries a tour already accepts its narrative. `docent check` holds a tour to the code from then on.
 
 ## Anchor resolution and drift
 
@@ -473,7 +471,7 @@ A matching hash settles the question by itself: the code is what the tour descri
 
 If the stamp is unreachable (rebased away, or a shallow clone), stages 1–3 are skipped, Docent falls back to `pattern`, and the status is `unverified` (or `missing` if the pattern doesn't match either).
 
-**Refreshing stale tours.** `docent stale [--json]` lists tours whose stamp is more than N commits or days behind (configurable), or that have any anchor that isn't `ok`. For each, it outputs the `stamp..tip` diff of every anchored file. That output is the brief for an agent to update the tour. The agent bumps `stamp`. If it rewrote any narrative it also clears `reviewedBy` and sets `generatedBy`, so the tour shows as **Unreviewed draft** again until a person walks it. Code that only moved doesn't cost a tour its review.
+**Refreshing stale tours.** `docent stale [--json]` lists tours whose stamp is more than N commits or days behind (configurable), or that have any anchor that isn't `ok`. For each, it outputs the `stamp..tip` diff of every anchored file. That output is the brief for an agent to update the tour. The agent bumps `stamp`.
 
 All paths are validated to stay inside their repo root after cleaning and symlink evaluation. A step whose `file` escapes its root is a validation error and is never read.
 
@@ -524,7 +522,7 @@ Eight milestones, each shippable and ending in something you can use daily. Buil
    - Done when: editing a body file updates the open app in under 500 ms without losing the current step.
 4. **M3: Visuals.** `docent-sequence`, `docent-flow`, `docent-state` and `docent-timeline`, with playback controls, reduced motion, and schema validation in `docent validate`.
    - Done when: each visual has a fixture tour and a visual regression snapshot.
-5. **M4: Agent authoring.** `--json` diagnostics, `resolve`, `new`, `fmt`, `stamp`, `review`, `guide`, the shipped `SKILL.md`, provenance badges.
+5. **M4: Agent authoring.** `--json` diagnostics, `resolve`, `new`, `fmt`, `stamp`, `guide`, the shipped `SKILL.md`.
    - Done when: an agent given only `docent guide` and three repos produces a tour that passes `validate --strict` with no human edits.
 6. **M5: Ship.** Signing, notarization, the tap and cask, `docent doctor`.
    - Done when: `brew install --cask` on a clean Mac yields a working app and `docent` on the PATH.

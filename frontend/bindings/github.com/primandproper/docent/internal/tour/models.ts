@@ -103,15 +103,6 @@ export interface Repo {
 }
 
 /**
- * Review records someone walking the tour and vouching for it.
- */
-export interface Review {
-    "name": string;
-    "at": string;
-    "ref": string;
-}
-
-/**
  * Selection is a range of text in a file.
  */
 export interface Selection {
@@ -197,7 +188,6 @@ export interface Tour {
     "changes": Change[] | null;
     "vars": Var[] | null;
     "tags": string[] | null;
-    "reviewedBy": Review[] | null;
     "steps": Step[] | null;
 
     /**

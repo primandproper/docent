@@ -5,7 +5,6 @@
   import Freshness from './Freshness.svelte';
   import HistoryNav from './HistoryNav.svelte';
   import Narrative from './Narrative.svelte';
-  import ReviewButton from './ReviewButton.svelte';
   import StepRail from './StepRail.svelte';
   import SystemMap from './SystemMap.svelte';
 
@@ -20,10 +19,8 @@
   const onlyCode = $derived(layout === 'code' && hasPane);
   // Only a tour with a map can show one large.
   const mapLarge = $derived(session.mapLarge && session.mapShown && !session.mapPopped && !!session.view?.map);
-  const unreviewed = $derived(!!tour?.generatedBy && (tour.reviewedBy ?? []).length === 0);
   const changes = $derived(session.view?.changes ?? []);
   const isPlan = $derived(tour?.kind === 'plan');
-  const reviewers = $derived((tour?.reviewedBy ?? []).map((review) => review.name));
 
   let showProblems = $state(false);
   // The pane is made the first time it is shown, and then kept, so hiding it loses nothing the agent said.
@@ -48,14 +45,6 @@
         {changes.length === 1 ? 'change' : 'changes'}
       </span>
     {/if}
-    {#if unreviewed}
-      <span class="badge amber">Unreviewed draft</span>
-    {:else if reviewers.length > 0}
-      <span class="badge green" title={`Reviewed by ${reviewers.join(', ')}`}>
-        Reviewed by {reviewers[reviewers.length - 1]}
-      </span>
-    {/if}
-    <ReviewButton />
     <span class="spacer"></span>
     {#each session.vars as v (v.name)}
       {@const choices = v.choices ?? []}
@@ -256,19 +245,6 @@
   .badge.plan {
     background: var(--accent-soft);
     color: var(--accent);
-  }
-
-  .badge.amber {
-    background: var(--amber-soft);
-    color: var(--amber);
-  }
-
-  .badge.green {
-    background: var(--green-soft);
-    color: var(--green);
-    max-width: 220px;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   .badge.red {

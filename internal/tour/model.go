@@ -46,11 +46,10 @@ type (
 		Kind  string `json:"kind"`
 		Repos []Repo `json:"repos"`
 		// Changes are a plan's proposed changes, in the order written.
-		Changes    []Change `json:"changes"`
-		Vars       []Var    `json:"vars"`
-		Tags       []string `json:"tags"`
-		ReviewedBy []Review `json:"reviewedBy"`
-		Steps      []Step   `json:"steps"`
+		Changes []Change `json:"changes"`
+		Vars    []Var    `json:"vars"`
+		Tags    []string `json:"tags"`
+		Steps   []Step   `json:"steps"`
 		// Format is the `docent` version, or 0 for a plain CodeTour file.
 		Format    int  `json:"format"`
 		IsPrimary bool `json:"isPrimary"`
@@ -105,14 +104,6 @@ type (
 		Agent string   `json:"agent"`
 		Model string   `json:"model"`
 		At    string   `json:"at"`
-	}
-
-	// Review records someone walking the tour and vouching for it.
-	Review struct {
-		_    struct{} `json:"-"`
-		Name string   `json:"name"`
-		At   string   `json:"at"`
-		Ref  string   `json:"ref"`
 	}
 
 	// Position is a point in a file. CodeTour writes both fields 1-based.
