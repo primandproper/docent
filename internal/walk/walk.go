@@ -144,15 +144,17 @@ type (
 	}
 
 	walker struct {
-		_           struct{}
-		resolver    anchor.Resolver
-		source      gitsrc.FileSource
-		repos       workspace.RepoResolver
-		git         gitsrc.Git
-		logger      logging.Logger
-		tracer      tracing.Tracer
-		vars        *links.Vars
-		refs        map[string]*Ref
+		_        struct{}
+		resolver anchor.Resolver
+		source   gitsrc.FileSource
+		repos    workspace.RepoResolver
+		git      gitsrc.Git
+		logger   logging.Logger
+		tracer   tracing.Tracer
+		vars     *links.Vars
+		refs     map[string]*Ref
+		// origins is each tour's repo's normalized origin, by top level.
+		origins     map[string]string
 		mu          sync.Mutex
 		workingTree bool
 	}
@@ -181,6 +183,7 @@ func NewWalker(deps *Dependencies) Walker {
 		vars:     vars,
 		git:      deps.Git,
 		refs:     map[string]*Ref{},
+		origins:  map[string]string{},
 		logger:   logging.NewNamedLogger(deps.Logger, o11yName),
 		tracer:   tracing.NewNamedTracer(deps.TracerProvider, o11yName),
 	}
@@ -347,13 +350,6 @@ func (w *walker) file(ctx context.Context, s *tour.Step, repo *tour.Repo, out *S
 			unreachable = true
 		} else {
 			req.Drift = &anchor.Drift{Stamp: stamp, Tip: out.Ref.Commit}
-			// The hash describes the code at the stamp, and following the
-			// diff from the stamp already says whether it changed.
-			req.ContentHash = ""
-
-			if stamp == out.Ref.Commit {
-				req.ContentHash = s.ContentHash
-			}
 		}
 	}
 
@@ -362,7 +358,8 @@ func (w *walker) file(ctx context.Context, s *tour.Step, repo *tour.Repo, out *S
 		return nil, err
 	}
 
-	if unreachable && (res.Location.Status == anchor.StatusOK || res.Location.Status == anchor.StatusMoved) {
+	// A recorded hash confirms the code without the stamp.
+	if unreachable && s.ContentHash == "" && (res.Location.Status == anchor.StatusOK || res.Location.Status == anchor.StatusMoved) {
 		res.Location.Status = anchor.StatusUnverified
 		res.Location.Problem = diag.CodeStampUnreachable
 		res.Location.Detail = fmt.Sprintf("the tour was written against %s, which isn't in the local repository, so this code can't be confirmed unchanged", repo.Stamp)
@@ -381,6 +378,7 @@ func (w *walker) SetWorkingTree(on bool) {
 func (w *walker) Reset() {
 	w.mu.Lock()
 	w.refs = map[string]*Ref{}
+	w.origins = map[string]string{}
 	w.mu.Unlock()
 
 	// A clone since the last look changes which repos are here.
@@ -411,7 +409,7 @@ func (w *walker) Repo(ctx context.Context, t *tour.Tour, name string) (*RepoStat
 		return state, nil
 	}
 
-	checkout, err := w.repos.Resolve(ctx, repo)
+	checkout, err := w.checkout(ctx, t, repo)
 	if err != nil {
 		return nil, observability.PrepareAndLogError(err, w.logger.WithValue("repo", name), span, "resolving repo")
 	}
@@ -476,7 +474,7 @@ func (w *walker) locateRepo(ctx context.Context, t *tour.Tour, s *tour.Step, out
 		return repo, diag.CodeRepoMissing, fmt.Sprintf("repo %q is not checked out on this machine", s.Repo), nil
 	}
 
-	checkout, err := w.repos.Resolve(ctx, repo)
+	checkout, err := w.checkout(ctx, t, repo)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("resolving repo %q: %w", s.Repo, err)
 	}
@@ -594,6 +592,60 @@ func (w *walker) Map(ctx context.Context, t *tour.Tour) *Map {
 	out.Defined = mermaid.Parse(out.Source)
 
 	return out
+}
+
+// checkout finds a repo on this machine. When the working tree is being read,
+// the repo the tour itself lives in is the checkout holding the tour: a folder
+// with the repo's name may be another one, as it is beside a git worktree.
+func (w *walker) checkout(ctx context.Context, t *tour.Tour, repo *tour.Repo) (*workspace.Checkout, error) {
+	w.mu.Lock()
+	workingTree := w.workingTree
+	w.mu.Unlock()
+
+	if workingTree && w.git != nil {
+		if home := w.homeCheckout(ctx, t, repo); home != nil {
+			return home, nil
+		}
+	}
+
+	return w.repos.Resolve(ctx, repo)
+}
+
+// homeCheckout is the checkout a tour's file is in, if it is one of repo.
+func (w *walker) homeCheckout(ctx context.Context, t *tour.Tour, repo *tour.Repo) *workspace.Checkout {
+	top, _, err := w.git.Locate(ctx, t.Root)
+	if err != nil {
+		return nil
+	}
+
+	w.mu.Lock()
+	origin, known := w.origins[top]
+	w.mu.Unlock()
+
+	if !known {
+		origin = workspace.NormalizeRemote(w.git.Origin(ctx, top))
+
+		w.mu.Lock()
+		w.origins[top] = origin
+		w.mu.Unlock()
+	}
+
+	if origin == "" || origin != workspace.NormalizeRemote(repo.Remote) {
+		return nil
+	}
+
+	root := top
+
+	if repo.Subdir != "" {
+		sub := filepath.FromSlash(repo.Subdir)
+		if !filepath.IsLocal(sub) {
+			return nil // the resolver refuses it, with the reason
+		}
+
+		root = filepath.Join(top, sub)
+	}
+
+	return &workspace.Checkout{Found: true, Root: root, How: workspace.ByHome}
 }
 
 func (w *walker) Home(ctx context.Context, t *tour.Tour) string {

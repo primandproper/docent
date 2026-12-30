@@ -236,6 +236,8 @@ A tour names repos by logical name and git remote; each machine maps those names
 4. Remote match: scan one level deep in the opened folder and `repoRoots` for git repos whose `origin` URL matches `remote`. SSH and HTTPS forms are normalized, as is a trailing `.git`.
 5. Not found: the step shows **Repo missing** and offers to clone it (`git clone <remote> <first repo root>/<name>`). Docent clones only when the reader confirms; declining leaves the step missing, with the clone command available to copy.
 
+When files are read from the working tree, one rule comes before these: the repo a tour lives in is the checkout that holds the tour. A git worktree sits beside a folder with the repo's name, and holding its tours to that other checkout's files would check the wrong code.
+
 **Workspace file** (`docent.json`, JSONC allowed)
 
 ```json
@@ -413,7 +415,9 @@ Agents author through the CLI and files; people review in the app, where they ca
 | `docent context <tour> [--step <id>]` | Print the tour as one Markdown document to hand to an LLM: each step's narrative, its code at the commit it reads with line numbers, and its status. The tour's own words are quoted line by line and every line of code has a gutter, so a reader of the document can tell what the tour said from what Docent says. `--step` prints one step. No network and no particular LLM. |
 | `docent new <slug>` | Scaffold `<slug>.tour`, a `<slug>/` folder and a map stub: in `.tours/`, or beside the tours already in the current folder (`--here` forces that). |
 | `docent fmt` | Canonicalize formatting. Changes no values. |
+| `docent check [paths…]` | For CI: hold tours to the files on disk and exit 1 if an anchor's code was edited or is gone, or a tour is broken. Code that only moved passes. |
 | `docent stamp <tour> [--hashes]` | Move each repo's `stamp` to the commit its `ref` resolves to now. `--hashes` also records `contentHash` on each anchor at that commit (see drift). Moving a stamp without `--hashes` clears the old hashes, because a hash describes the code at its stamp. |
+| `docent stamp <tour> --working-tree` | Record each anchor's lines and `contentHash` from the files on disk, and move no stamp. For updating a tour in the same change as its code. |
 | `docent review <tour> --name <n>` | Append a `reviewedBy` entry at the current refs, and refresh stamps and hashes as `docent stamp --hashes` does. |
 | `docent schema` / `docent guide` | Print the JSON Schema or the agent authoring guide. |
 | `docent doctor` | Diagnose config, repos, git, webview and integrations. For a token it says where it was found (environment, credential store) or that it is not set, and never prints it. |
@@ -452,11 +456,13 @@ Every anchor resolves to a concrete range plus one of six statuses, and Docent s
 | `ok` | It resolved where the author said | No badge |
 | `moved` | The pattern matched, but not at `line` | Amber badge showing the offset (for example, "+12 lines") |
 | `ambiguous` | The pattern matched more than once and there was no `line` to break the tie | Amber badge; highlights the first match |
-| `changed` | It resolved, but the anchored text's `contentHash` differs from the stamp | Amber badge: "Code changed since this step was written" |
+| `changed` | It resolved, but the anchored text differs from its `contentHash`, or without one from the stamp | Amber badge: "Code changed since this step was written" |
 | `missing` | File, pattern or ref not found | Red badge; shows the file at `line` if the file exists |
 | `unverified` | The stamp is unreachable, so Docent fell back to `pattern` and can't confirm the code is unchanged | Amber badge: "Can't verify" |
 
-`contentHash` is optional: SHA-256 of the anchored lines with whitespace normalized, written by `docent stamp --hashes`. Docent never rewrites anchors automatically. A later `docent fix` (post-v1) proposes updated `line` values for `moved` anchors.
+`contentHash` is optional: SHA-256 of the anchored lines with whitespace normalized, written by `docent stamp --hashes`. Docent never rewrites anchors automatically.
+
+A matching hash settles the question by itself: the code is what the tour describes, however old the stamp is and even if the stamp is unreachable. This is what lets a tour be updated in the same change as its code. The commit that change lands as doesn't exist yet, and a squash merge would discard the branch's own, so `docent stamp --working-tree` records new hashes and leaves the stamp where it was. If the hash doesn't match where the anchor points, the same code is looked for elsewhere in the file, and is `moved` if it is there.
 
 **Following code forward from an old stamp.** When a tracked ref has moved past the stamp, Docent relocates each anchor in four stages and stops at the first that succeeds. It doesn't need a stored snippet, because git can always produce the file as it was at the stamp.
 
@@ -467,7 +473,7 @@ Every anchor resolves to a concrete range plus one of six statuses, and Docent s
 
 If the stamp is unreachable (rebased away, or a shallow clone), stages 1–3 are skipped, Docent falls back to `pattern`, and the status is `unverified` (or `missing` if the pattern doesn't match either).
 
-**Refreshing stale tours.** `docent stale [--json]` lists tours whose stamp is more than N commits or days behind (configurable), or that have any anchor that isn't `ok`. For each, it outputs the `stamp..tip` diff of every anchored file. That output is the brief for an agent to update the tour. The agent bumps `stamp`, clears `reviewedBy` and sets `generatedBy`, so the tour shows as **Unreviewed draft** again until a person walks it.
+**Refreshing stale tours.** `docent stale [--json]` lists tours whose stamp is more than N commits or days behind (configurable), or that have any anchor that isn't `ok`. For each, it outputs the `stamp..tip` diff of every anchored file. That output is the brief for an agent to update the tour. The agent bumps `stamp`. If it rewrote any narrative it also clears `reviewedBy` and sets `generatedBy`, so the tour shows as **Unreviewed draft** again until a person walks it. Code that only moved doesn't cost a tour its review.
 
 All paths are validated to stay inside their repo root after cleaning and symlink evaluation. A step whose `file` escapes its root is a validation error and is never read.
 

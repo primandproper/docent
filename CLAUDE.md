@@ -34,7 +34,8 @@ product design and the source of truth for what gets built; milestones M0 to M6 
 - `internal/mermaid`: a tolerant flowchart reader, only to check `mapFocus` ids.
 - `internal/visual`: validates animated visuals and scans Markdown for `docent-*` fences.
 - `internal/stamp`: `Apply` moves a tour's stamps and records a review. `docent stamp`, `docent review` and the
-  app's Mark reviewed button all go through it.
+  app's Mark reviewed button all go through it. `RefreshAnchors` is `docent stamp --working-tree`: lines and hashes
+  from disk, no stamp.
 - `internal/validate`: turns resolved steps into diagnostics.
 - `internal/workspace`: `docent.json` and the user config, and `RepoResolver`, which maps a tour's repos to local
   checkouts (mapping, then sibling folder, then origin URL).
@@ -64,7 +65,7 @@ product design and the source of truth for what gets built; milestones M0 to M6 
   the real service's answers for the browser tests.
 - `cmd/tools/skill`: writes `skill/` from the guide (`make skill`).
 - `scripts/release.sh` (`make release VERSION=vX.Y.Z`): the release, run from a Mac. It chains `package.sh`,
-  `sign.sh`, `notarize.sh` and `cask.sh`. There is deliberately no release workflow: signing in CI means shipping
+  `package_linux.sh` (the headless binary other repos' CI uses), `sign.sh`, `notarize.sh` and `cask.sh`. There is deliberately no release workflow: signing in CI means shipping
   the certificate to GitHub as a secret, and signing locally uses the keychain.
 - `frontend/screenshots/`: a Playwright spec that takes the README's screenshots into `docs/screenshots` from the
   browser tests' fixture (`make screenshots`, `playwright.screenshots.config.ts`). It isn't part of `make test`.

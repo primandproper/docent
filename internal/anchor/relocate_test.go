@@ -9,6 +9,7 @@ import (
 	"github.com/primandproper/docent/internal/diag"
 	"github.com/primandproper/docent/internal/gitsrc"
 	"github.com/primandproper/docent/internal/gitsrc/gittest"
+	"github.com/primandproper/docent/internal/tour"
 
 	"github.com/shoenig/test"
 	"github.com/shoenig/test/must"
@@ -232,6 +233,20 @@ func TestResolver_ContentHash(T *testing.T) {
 		must.NoError(t, err)
 		test.Eq(t, StatusChanged, res.Location.Status)
 		test.Eq(t, diag.CodeContentChanged, res.Location.Problem)
+	})
+
+	T.Run("the same code on other lines is moved, even with no pattern to find it by", func(t *testing.T) {
+		t.Parallel()
+
+		source := gitsrc.Memory{gitsrc.Key("/r", "", "a.go"): []byte("// one\n// two\n" + stamped)}
+		spec := Spec{Selection: &tour.Selection{Start: tour.Position{Line: 6}, End: tour.Position{Line: 12}}}
+
+		res, err := NewResolver(source, nil, nil).Resolve(t.Context(), &Request{Root: "/r", File: "a.go", Spec: spec, ContentHash: hash})
+		must.NoError(t, err)
+		test.Eq(t, StatusMoved, res.Location.Status)
+		test.Eq(t, 2, res.Location.Offset)
+		test.Eq(t, 8, res.Location.Range.StartLine)
+		test.Eq(t, 14, res.Location.Range.EndLine)
 	})
 }
 

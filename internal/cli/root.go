@@ -174,6 +174,7 @@ func (a *application) newRootCommand() *cobra.Command {
 	root.AddCommand(
 		a.newOpenCommand(),
 		a.newValidateCommand(),
+		a.newCheckCommand(),
 		a.newResolveCommand(),
 		a.newContextCommand(),
 		a.newNewCommand(),

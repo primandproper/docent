@@ -31,6 +31,18 @@ type (
 		Force bool
 	}
 
+	// Refresh is one anchor RefreshAnchors updated.
+	Refresh struct {
+		_    struct{}
+		Step string
+		// Label is the extra anchor's, or "" for the step's own.
+		Label string
+		// Moved is how many lines the anchor was shifted.
+		Moved int
+		// Changed is set when the code itself differs from what was recorded.
+		Changed bool
+	}
+
 	// Move is one repo's stamp before and after.
 	Move struct {
 		_    struct{}
@@ -193,6 +205,77 @@ func Apply(ctx context.Context, walker walk.Walker, t *tour.Tour, opts *Options)
 	}
 
 	return result, nil
+}
+
+// RefreshAnchors records the line and contentHash of each of a tour's anchors
+// from the code the walker reads, in t.Raw, and leaves the stamps alone. It is
+// how a change brings a tour up to date with itself: the commit it will land
+// as doesn't exist yet, so there is nothing to stamp. Like Apply it writes
+// nothing.
+//
+// Moved and changed anchors are what it is for. It refuses one that is
+// missing or ambiguous, since there is no code to record.
+func RefreshAnchors(ctx context.Context, walker walk.Walker, t *tour.Tour) ([]Refresh, error) {
+	if !t.IsDocent() {
+		return nil, ErrPlainTour
+	}
+
+	steps := make([]*walk.Step, len(t.Steps))
+
+	var unresolved []string
+
+	note := func(status anchor.Status, label string) {
+		if status == anchor.StatusMissing || status == anchor.StatusAmbiguous {
+			unresolved = append(unresolved, fmt.Sprintf("  %-10s %s", status, label))
+		}
+	}
+
+	for i := range t.Steps {
+		step, err := walker.Step(ctx, t, i)
+		if err != nil {
+			return nil, fmt.Errorf("resolving step %s: %w", t.StepLabel(i), err)
+		}
+
+		steps[i] = step
+		note(StatusOf(step), t.StepLabel(i))
+
+		for j := range step.Extras {
+			note(StatusOf(step.Extras[j].Code), fmt.Sprintf("%s, anchor %q", t.StepLabel(i), step.Extras[j].Label))
+		}
+	}
+
+	if len(unresolved) > 0 {
+		return nil, &DriftError{Anchors: unresolved}
+	}
+
+	var out []Refresh
+
+	record := func(step *walk.Step, label, extra string) (hash string, by int) {
+		if step.Anchor == nil || (step.Plan != nil && step.Plan.Side != "") {
+			return "", 0
+		}
+
+		loc := &step.Anchor.Location
+		if loc.Status != anchor.StatusOK {
+			out = append(out, Refresh{Step: label, Label: extra, Moved: loc.Offset, Changed: loc.Status == anchor.StatusChanged})
+		}
+
+		return hashOf(step, true), loc.Offset
+	}
+
+	for i, step := range steps {
+		hash, by := record(step, t.StepLabel(i), "")
+		tour.SetHash(t.Raw, i, hash)
+		tour.ShiftStep(t.Raw, i, by)
+
+		for j := range step.Extras {
+			hash, by = record(step.Extras[j].Code, t.StepLabel(i), step.Extras[j].Label)
+			tour.SetAnchorHash(t.Raw, i, j, hash)
+			tour.ShiftAnchor(t.Raw, i, j, by)
+		}
+	}
+
+	return out, nil
 }
 
 func hashOf(step *walk.Step, hashes bool) string {

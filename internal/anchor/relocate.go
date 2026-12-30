@@ -173,6 +173,20 @@ func (r *resolver) relocate(ctx context.Context, req *Request) (*Resolution, err
 	return out, nil
 }
 
+// findHash looks for a range's code elsewhere in the file by its hash, and
+// returns how far the nearest copy is.
+func findHash(lines []string, r Range, hash string) (by int, ok bool) {
+	for d := 1; d < len(lines); d++ {
+		for _, by = range []int{d, -d} {
+			if Hash(lines, shift(r, by)) == hash {
+				return by, true
+			}
+		}
+	}
+
+	return 0, false
+}
+
 // removal finds the commit that took the code away. Failing to find one only
 // costs the reader an explanation, so errors are logged, not returned.
 func (r *resolver) removal(ctx context.Context, req *Request, file, text string) *gitsrc.Commit {
